@@ -1,0 +1,296 @@
+//! Draws the logo, cards and buttons.
+
+use std::f32::consts::TAU;
+
+use windows_sys::Win32::Foundation::{COLORREF, LRESULT, RECT};
+use windows_sys::Win32::Graphics::Gdi::{
+    DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
+};
+use windows_sys::Win32::UI::Controls::{
+    DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, WM_MOUSELEAVE,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_MOUSEMOVE};
+
+use super::controls::id;
+use super::layout::HEAD;
+use super::sections::Section;
+use super::{Ui, theme, with_ui};
+use crate::app::VERSION;
+use crate::lang::t;
+use crate::win::Window;
+use crate::win::common_controls::Message;
+use crate::win::gdi::{Canvas, WindowCanvas, shrink};
+
+/// The title in the red of the logo, and the rest in gold
+const LOGO: [(&str, COLORREF); 2] = [
+    ("LIGHTYEAR FRONTIER", theme::BRAND),
+    ("TRAINER", theme::GOLD),
+];
+const GEAR: i32 = 26;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    Normal,
+    Hot,
+    Down,
+    Off,
+}
+
+/// The gear in the logo of the game.
+fn gear((x, y): (f32, f32), radius: f32) -> Vec<(f32, f32)> {
+    const TEETH: usize = 8;
+    // Angle within a tooth and the share of the radius
+    const TOOTH: [(f32, f32); 4] = [(0.0, 0.76), (0.12, 1.0), (0.42, 1.0), (0.54, 0.76)];
+    let point = |tooth: usize, (part, share): (f32, f32)| {
+        let angle = (tooth as f32 + part - 0.27) / TEETH as f32 * TAU;
+        (
+            x + angle.sin() * radius * share,
+            y - angle.cos() * radius * share,
+        )
+    };
+    (0..TEETH)
+        .flat_map(|tooth| TOOTH.map(|corner| point(tooth, corner)))
+        .collect()
+}
+
+impl Ui {
+    pub fn paint_panel(&self, panel: Window, canvas: Canvas) {
+        let rect = panel.client_rect();
+        if panel == self.bar {
+            canvas.fill(rect, &self.theme.card);
+            let line = RECT {
+                bottom: rect.top + self.s(1),
+                ..rect
+            };
+            canvas.fill_color(line, theme::FRAME);
+            return;
+        }
+        canvas.fill(rect, &self.theme.background);
+        canvas.set_transparent();
+        for card in self.layout.cards.get().iter() {
+            self.paint_card(canvas, card.rect);
+            if let Some(title) = card.title {
+                self.paint_title(canvas, self.head_of(card.rect), t(title), self.s(4));
+            }
+        }
+    }
+
+    /// The part of a card with its title, inside the frame.
+    pub fn head_of(&self, card: RECT) -> RECT {
+        let margin = self.s(4);
+        RECT {
+            left: card.left + margin,
+            top: card.top + margin,
+            right: card.right - margin,
+            bottom: card.top + self.s(HEAD),
+        }
+    }
+
+    /// A panel of the game: a thin frame with a cut corner and a golden bracket.
+    fn paint_card(&self, canvas: Canvas, rect: RECT) {
+        let edge = Some((theme::FRAME, self.s(1)));
+        canvas.cut_box(rect, self.s(8), theme::CARD, edge);
+        let (length, width) = (self.s(14), self.s(2));
+        let across = RECT {
+            right: rect.left + length,
+            bottom: rect.top + width,
+            ..rect
+        };
+        let down = RECT {
+            right: rect.left + width,
+            bottom: rect.top + length,
+            ..rect
+        };
+        canvas.fill_color(across, theme::GOLD);
+        canvas.fill_color(down, theme::GOLD);
+    }
+
+    /// A golden title with a line below.
+    fn paint_title(&self, canvas: Canvas, rect: RECT, title: &str, indent: i32) {
+        let line = RECT {
+            left: rect.left + self.s(4),
+            top: rect.bottom - self.s(1),
+            right: rect.right - self.s(4),
+            bottom: rect.bottom,
+        };
+        canvas.fill_color(line, theme::GOLD);
+        let area = RECT {
+            left: rect.left + indent,
+            ..rect
+        };
+        let _font = canvas.select(&self.theme.section);
+        canvas.set_text_color(theme::GOLD);
+        let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+        canvas.text_in(area, title, format);
+    }
+
+    /// The width that the logo needs.
+    pub fn logo_width(&self) -> i32 {
+        let screen = WindowCanvas::new(self.content);
+        let canvas = screen.canvas;
+        let title: i32 = {
+            let _font = canvas.select(&self.theme.title);
+            LOGO.iter().map(|(text, _)| canvas.text_size(text).cx).sum()
+        };
+        let _font = canvas.select(&self.theme.font);
+        self.s(GEAR + 10 + 8 + 10) + title + canvas.text_size(VERSION).cx
+    }
+
+    pub fn draw_logo(&self, canvas: Canvas, rect: RECT) {
+        canvas.fill(rect, &self.theme.background);
+        canvas.set_transparent();
+        let middle = i32::midpoint(rect.top, rect.bottom);
+        let radius = self.s(GEAR) as f32 / 2.0;
+        let center = (rect.left as f32 + radius, middle as f32);
+        canvas.smooth_shape(&gear(center, radius), theme::BRAND, None);
+        let hole = self.s(GEAR) / 5;
+        let hole = RECT {
+            left: rect.left + self.s(GEAR) / 2 - hole,
+            top: middle - hole,
+            right: rect.left + self.s(GEAR) / 2 + hole,
+            bottom: middle + hole,
+        };
+        canvas.smooth_box(hole, self.s(GEAR) / 5, theme::BACKGROUND, None);
+        let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+        let mut area = rect;
+        area.left += self.s(GEAR + 10);
+        {
+            let _font = canvas.select(&self.theme.title);
+            for (text, color) in LOGO {
+                canvas.set_text_color(color);
+                canvas.text_in(area, text, format);
+                area.left += canvas.text_size(text).cx + self.s(8);
+            }
+        }
+        let _font = canvas.select(&self.theme.font);
+        canvas.set_text_color(theme::MUTED);
+        area.left += self.s(2);
+        area.top += self.s(5);
+        canvas.text_in(area, VERSION, format);
+    }
+
+    pub fn draw_button(&self, item: &DRAWITEMSTRUCT) {
+        let button = Window(item.hwndItem);
+        let canvas = Canvas(item.hDC);
+        let look = if item.itemState & ODS_DISABLED != 0 {
+            Look::Off
+        } else if item.itemState & ODS_SELECTED != 0 {
+            Look::Down
+        } else if self.hot.get() == Some(button) {
+            Look::Hot
+        } else {
+            Look::Normal
+        };
+        let section = (item.CtlID as u16)
+            .checked_sub(id::SECTION)
+            .and_then(|i| Section::ALL.get(usize::from(i)));
+        let has_focus = item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS;
+        canvas.set_transparent();
+        match section {
+            Some(&section) => {
+                self.draw_section_head(canvas, item.rcItem, section, look, has_focus);
+            }
+            None => {
+                canvas.fill(item.rcItem, self.surface(button).1);
+                self.draw_plain_button(canvas, item.rcItem, button, look, has_focus);
+            }
+        }
+    }
+
+    fn draw_section_head(
+        &self,
+        canvas: Canvas,
+        rect: RECT,
+        section: Section,
+        look: Look,
+        has_focus: bool,
+    ) {
+        let is_hot = matches!(look, Look::Hot | Look::Down) || has_focus;
+        let fill = if is_hot { theme::CARD_HOT } else { theme::CARD };
+        canvas.fill_color(rect, fill);
+        let center = (rect.left + self.s(12), i32::midpoint(rect.top, rect.bottom));
+        self.draw_chevron(canvas, center, self.layout.is_open(section));
+        self.paint_title(canvas, rect, t(section.title()), self.s(24));
+    }
+
+    /// Points down, or to the right.
+    pub fn draw_chevron(&self, canvas: Canvas, (x, y): (i32, i32), is_down: bool) {
+        let scale = self.theme.dpi as f32 / 96.0;
+        let points =
+            [(-3.5, -1.75), (0.0, 1.75), (3.5, -1.75)].map(|(along, across): (f32, f32)| {
+                let (dx, dy) = if is_down {
+                    (along, across)
+                } else {
+                    (across, along)
+                };
+                (x as f32 + dx * scale, y as f32 + dy * scale)
+            });
+        canvas.smooth_lines(&points, theme::GOLD, 1.8 * scale);
+    }
+
+    /// Red buttons that turn orange under the mouse.
+    fn draw_plain_button(
+        &self,
+        canvas: Canvas,
+        rect: RECT,
+        button: Window,
+        look: Look,
+        has_focus: bool,
+    ) {
+        let (fill, edge, text) = match look {
+            Look::Off => (theme::BUTTON_OFF, theme::ROW_HOT, theme::TEXT_OFF),
+            Look::Down => (theme::BUTTON_DOWN, theme::GOLD, theme::TEXT),
+            Look::Hot => (theme::BUTTON_HOT, theme::GOLD, theme::TEXT),
+            Look::Normal if has_focus => (theme::BUTTON, theme::GOLD, theme::TEXT),
+            Look::Normal => (theme::BUTTON, theme::BUTTON_EDGE, theme::TEXT),
+        };
+        let width = self.s(if has_focus { 2 } else { 1 });
+        canvas.cut_box(rect, self.s(6), fill, Some((edge, width)));
+        let _font = canvas.select(&self.theme.bold);
+        canvas.set_text_color(text);
+        let format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
+        canvas.text_in(shrink(rect, self.s(8), 0), &button.text(), format);
+    }
+}
+
+/// The messages of the buttons.
+pub fn on_button(message: Message) -> Option<LRESULT> {
+    let button = message.window;
+    match message.id {
+        WM_MOUSEMOVE => {
+            with_ui(|ui| {
+                if ui.hot.replace(Some(button)) != Some(button) {
+                    button.invalidate();
+                    track_mouse(button);
+                }
+            });
+            None
+        }
+        WM_MOUSELEAVE => {
+            with_ui(|ui| {
+                if ui.hot.get() == Some(button) {
+                    ui.hot.set(None);
+                }
+            });
+            button.invalidate();
+            None
+        }
+        WM_ERASEBKGND => Some(1),
+        _ => None,
+    }
+}
+
+/// Asks for `WM_MOUSELEAVE`.
+fn track_mouse(window: Window) {
+    let mut track = TRACKMOUSEEVENT {
+        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: window.0,
+        ..Default::default()
+    };
+    // SAFETY: The structure is complete.
+    unsafe { TrackMouseEvent(&mut track) };
+}

@@ -1,0 +1,225 @@
+//! The controls of the window. The order of their creation decides where the Tab key goes next.
+
+use std::collections::BTreeSet;
+use std::ptr::null;
+
+use trainer_common::wide::wide;
+use windows_sys::Win32::Foundation::HINSTANCE;
+use windows_sys::Win32::System::SystemServices::{
+    SS_ENDELLIPSIS, SS_NOPREFIX, SS_OWNERDRAW, SS_RIGHT,
+};
+use windows_sys::Win32::UI::Controls::{
+    LVCFMT_LEFT, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_INFOTIP, LVS_EX_LABELTIP,
+    LVS_NOSORTHEADER, LVS_REPORT, LVS_SINGLESEL, WC_COMBOBOXW, WC_LISTVIEWW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    BS_OWNERDRAW, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CBS_OWNERDRAWFIXED, CreateWindowExW, WS_CHILD,
+    WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+};
+use windows_sys::core::{PCWSTR, w};
+
+use super::drawing::on_button;
+use super::fields::{on_combo, on_open_list, set_combo_height};
+use super::rows::on_table_head;
+use super::sections::Section;
+use super::theme::{self, Theme};
+use crate::win::common_controls::{DarkLook, set_row_height, subclass, use_dark_look};
+use crate::win::{Combo, List, Window};
+
+/// The numbers of the controls that send commands.
+pub mod id {
+    pub const NONE: u16 = 0;
+    pub const RELOAD: u16 = 100;
+    pub const LANGUAGE: u16 = 101;
+    pub const LOG: u16 = 102;
+    /// The first of the title rows
+    pub const SECTION: u16 = 250;
+}
+
+/// Controls that are treated alike.
+#[derive(Default)]
+pub struct Groups {
+    /// The controls of each section, hidden while it is folded
+    pub sections: [Vec<Window>; Section::COUNT],
+    /// Texts and buttons on the window background
+    pub on_background: BTreeSet<Window>,
+    /// Texts in gray
+    pub muted: BTreeSet<Window>,
+    /// Their texts follow the selected language
+    pub translated: Vec<(Window, &'static str)>,
+}
+
+pub struct Controls {
+    /// The gear, the title and the version
+    pub logo: Window,
+    pub language_label: Window,
+    pub language: Combo,
+    pub reload: Window,
+    /// What the trainer is connected to
+    pub connection: Window,
+    /// The title rows of the sections
+    pub heads: [Window; Section::COUNT],
+    /// What has happened, the latest first
+    pub log: List,
+    pub status: Window,
+    pub groups: Groups,
+}
+
+/// Creates a child window.
+pub fn create_child(
+    class: PCWSTR,
+    text: &str,
+    style: u32,
+    (x, y, width, height): (i32, i32, i32, i32),
+    parent: Window,
+    id: u16,
+    instance: HINSTANCE,
+) -> Window {
+    let text = wide(text);
+    // SAFETY: The texts are zero-terminated and the parent exists.
+    Window(unsafe {
+        CreateWindowExW(
+            0,
+            class,
+            text.as_ptr(),
+            WS_CHILD | WS_VISIBLE | style,
+            x,
+            y,
+            width,
+            height,
+            parent.0,
+            usize::from(id) as *mut std::ffi::c_void,
+            instance,
+            null(),
+        )
+    })
+}
+
+/// Creates the controls. Their places come from the layout.
+struct Builder<'a> {
+    parent: Window,
+    instance: HINSTANCE,
+    theme: &'a Theme,
+    /// The section that new controls belong to
+    section: Option<Section>,
+    groups: Groups,
+}
+
+impl Builder<'_> {
+    fn control(&mut self, class: PCWSTR, text: &str, style: u32, id: u16) -> Window {
+        let style = style | WS_CLIPSIBLINGS;
+        let place = (0, 0, 10, 10);
+        let control = create_child(class, text, style, place, self.parent, id, self.instance);
+        control.set_font(self.theme.font.as_font());
+        if let Some(section) = self.section {
+            self.groups.sections[section as usize].push(control);
+        }
+        control
+    }
+
+    fn translated(&mut self, control: Window, text: &'static str) -> Window {
+        self.groups.translated.push((control, text));
+        control
+    }
+
+    fn on_background(&mut self, control: Window) -> Window {
+        self.groups.on_background.insert(control);
+        control
+    }
+
+    /// A text that is not translated.
+    fn text(&mut self, text: &str, style: u32) -> Window {
+        self.control(w!("STATIC"), text, style | SS_NOPREFIX, id::NONE)
+    }
+
+    /// A gray text
+    fn hint(&mut self, text: &'static str, style: u32) -> Window {
+        let label = self.text("", style);
+        self.groups.muted.insert(label);
+        self.translated(label, text)
+    }
+
+    /// A button whose text is not translated.
+    fn plain_button(&mut self, text: &str, id: u16) -> Window {
+        let button = self.control(w!("BUTTON"), text, BS_OWNERDRAW as u32 | WS_TABSTOP, id);
+        subclass(button, on_button);
+        button
+    }
+
+    fn button(&mut self, text: &'static str, id: u16) -> Window {
+        let button = self.plain_button("", id);
+        self.translated(button, text)
+    }
+
+    fn combo(&mut self, id: u16) -> Combo {
+        let style = (CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS) as u32
+            | WS_VSCROLL
+            | WS_TABSTOP;
+        let combo = self.control(WC_COMBOBOXW, "", style, id);
+        use_dark_look(combo, DarkLook::Field);
+        set_combo_height(combo, self.theme);
+        subclass(combo, on_combo);
+        if let Some(list) = Combo(combo).open_part() {
+            list.set_partner(combo);
+            subclass(list, on_open_list);
+        }
+        Combo(combo)
+    }
+
+    fn table(&mut self, style: u32, ex_style: u32, id: u16) -> List {
+        let table = List(self.control(WC_LISTVIEWW, "", LVS_REPORT | WS_TABSTOP | style, id));
+        use_dark_look(*table, DarkLook::Explorer);
+        table.set_colors(theme::TEXT, theme::CARD);
+        set_row_height(table, self.theme.scale(26));
+        table.set_extended_style(ex_style | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+        subclass(table.header(), on_table_head);
+        table
+    }
+
+    fn log(&mut self) -> List {
+        self.section = Some(Section::Activity);
+        let tips = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
+        let log = self.table(LVS_SINGLESEL | LVS_NOSORTHEADER, tips, id::LOG);
+        for index in 0..2 {
+            log.insert_column(index, self.theme.scale(64), LVCFMT_LEFT);
+        }
+        self.section = None;
+        log
+    }
+}
+
+impl Controls {
+    pub fn create(content: Window, bar: Window, instance: HINSTANCE, theme: &Theme) -> Self {
+        let mut b = Builder {
+            parent: content,
+            instance,
+            theme,
+            section: None,
+            groups: Groups::default(),
+        };
+        let logo = b.text(super::TITLE, SS_OWNERDRAW);
+        b.on_background(logo);
+        let language_label = b.hint("Language:", SS_RIGHT);
+        b.on_background(language_label);
+        let language = b.combo(id::LANGUAGE);
+        b.on_background(language.0);
+        let reload = b.button("Reload", id::RELOAD);
+        b.on_background(reload);
+        let connection = b.text("", SS_OWNERDRAW);
+        let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
+        let log = b.log();
+        b.parent = bar;
+        let status = b.text("", SS_ENDELLIPSIS);
+        Self {
+            logo,
+            language_label,
+            language,
+            reload,
+            connection,
+            heads,
+            log,
+            status,
+            groups: b.groups,
+        }
+    }
+}

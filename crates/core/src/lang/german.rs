@@ -6,6 +6,17 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Language:", "Sprache:"),
     ("Reload", "Neu laden"),
     ("Reloading mod …", "Mod wird neu geladen …"),
+    ("Reset all", "Alles zurücksetzen"),
+    (
+        "Switch off all options, so that the game runs as without the mod?\n\nWhat was already changed in the save stays as it is.",
+        "Alle Optionen ausschalten, damit das Spiel wie ohne Mod läuft?\n\nWas im Spielstand bereits geändert wurde, bleibt, wie es ist.",
+    ),
+    (
+        "All options are off. The game runs as without the mod.",
+        "Alle Optionen sind aus. Das Spiel läuft wie ohne Mod.",
+    ),
+    ("Yes", "Ja"),
+    ("No", "Nein"),
     // Connection
     ("Connection", "Verbindung"),
     ("not running", "läuft nicht"),

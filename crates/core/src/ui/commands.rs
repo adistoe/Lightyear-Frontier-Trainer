@@ -4,9 +4,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE;
 
 use super::Ui;
 use super::controls::id;
+use super::dialog::Suggested;
 use super::sections::Section;
 use crate::app::request_reload;
 use crate::lang::{LANGUAGES, t};
+use crate::log;
 
 impl Ui {
     /// `event` is the notification code of the control.
@@ -23,6 +25,7 @@ impl Ui {
                 self.status(t("Reloading mod …"));
                 request_reload();
             }
+            id::RESET => self.reset_all(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
         }
@@ -33,6 +36,20 @@ impl Ui {
         self.layout.open[section as usize].set(is_open);
         self.settings.set_flag(&section.key(), is_open);
         self.arrange();
+    }
+
+    /// Switches every option off, so that the game behaves as without the mod. What was already
+    /// changed in the save stays.
+    fn reset_all(&self) {
+        let question = t(
+            "Switch off all options, so that the game runs as without the mod?\n\nWhat was already changed in the save stays as it is.",
+        );
+        if !self.ask(t("Reset all"), question, Suggested::Yes) {
+            return;
+        }
+        // There are no options yet. New ones are switched off here.
+        log!("All options reset");
+        self.report(t("All options are off. The game runs as without the mod."));
     }
 
     fn change_language(&self) {

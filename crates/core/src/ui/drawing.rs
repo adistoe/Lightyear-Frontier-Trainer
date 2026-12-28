@@ -240,11 +240,12 @@ impl Ui {
         look: Look,
         has_focus: bool,
     ) {
+        let is_suggested = self.dialog.suggested.get() == Some(button);
         let (fill, edge, text) = match look {
             Look::Off => (theme::BUTTON_OFF, theme::ROW_HOT, theme::TEXT_OFF),
             Look::Down => (theme::BUTTON_DOWN, theme::GOLD, theme::TEXT),
             Look::Hot => (theme::BUTTON_HOT, theme::GOLD, theme::TEXT),
-            Look::Normal if has_focus => (theme::BUTTON, theme::GOLD, theme::TEXT),
+            Look::Normal if has_focus || is_suggested => (theme::BUTTON, theme::GOLD, theme::TEXT),
             Look::Normal => (theme::BUTTON, theme::BUTTON_EDGE, theme::TEXT),
         };
         let width = self.s(if has_focus { 2 } else { 1 });

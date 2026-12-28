@@ -44,7 +44,7 @@ use super::controls::Controls;
 use super::layout::Layout;
 use super::state::State;
 use super::theme::Theme;
-use super::{Setup, TITLE, UI, Ui, panel, timer, with_ui};
+use super::{Setup, TITLE, UI, Ui, dialog, panel, timer, with_ui};
 use crate::app::{game_window, is_in_game, set_window_position, window_position};
 use crate::log;
 use crate::settings::Settings;
@@ -57,6 +57,7 @@ use crate::win::smooth::GdiPlus;
 const WM_TRAINER_STOP: u32 = WM_APP + 0x3B0;
 const MAIN_CLASS: PCWSTR = w!("LFTrainerWnd");
 const PANEL_CLASS: PCWSTR = w!("LFTrainerPanel");
+pub const DIALOG_CLASS: PCWSTR = w!("LFTrainerDialog");
 
 /// The smallest size of the window at 100 %
 const LEAST: (i32, i32) = (700, 400);
@@ -148,11 +149,12 @@ impl Classes {
         };
         class(MAIN_CLASS, Some(main_proc));
         class(PANEL_CLASS, Some(panel::panel_proc));
+        class(DIALOG_CLASS, Some(dialog::dialog_proc));
         Self(instance)
     }
 
     fn unregister(instance: HINSTANCE) {
-        for name in [MAIN_CLASS, PANEL_CLASS] {
+        for name in [MAIN_CLASS, PANEL_CLASS, DIALOG_CLASS] {
             // SAFETY: The name is zero-terminated. Windows keeps classes that still have windows.
             unsafe { UnregisterClassW(name, instance) };
         }
@@ -307,12 +309,14 @@ impl Ui {
         let bar = create_panel(main, 0, instance);
         let controls = Controls::create(content, bar, instance, &theme);
         Self {
+            instance,
             setup,
             main,
             content,
             bar,
             controls,
             hot: Cell::new(None),
+            dialog: Default::default(),
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
             connection: Connection::default(),

@@ -3,6 +3,7 @@
 mod commands;
 mod connection;
 pub(crate) mod controls;
+mod dialog;
 mod drawing;
 mod fields;
 mod language;
@@ -19,10 +20,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use windows_sys::Win32::Foundation::HINSTANCE;
+
 use crate::settings::Settings;
 use crate::win::Window;
 use connection::Connection;
 use controls::Controls;
+use dialog::Dialog;
 use layout::Layout;
 use state::State;
 use theme::Theme;
@@ -45,6 +49,7 @@ pub struct Setup {
 
 /// The window with everything it knows. It belongs to one thread.
 pub struct Ui {
+    pub instance: HINSTANCE,
     pub setup: Setup,
     pub settings: Settings,
     pub theme: Theme,
@@ -56,6 +61,7 @@ pub struct Ui {
     pub controls: Controls,
     /// The button under the mouse
     pub hot: Cell<Option<Window>>,
+    pub dialog: Dialog,
     pub layout: Layout,
     /// The window was not filled yet
     pub is_new: Cell<bool>,

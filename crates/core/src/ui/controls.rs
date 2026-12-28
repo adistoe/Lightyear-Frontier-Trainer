@@ -32,6 +32,7 @@ pub mod id {
     pub const RELOAD: u16 = 100;
     pub const LANGUAGE: u16 = 101;
     pub const LOG: u16 = 102;
+    pub const RESET: u16 = 104;
     /// The first of the title rows
     pub const SECTION: u16 = 250;
 }
@@ -54,6 +55,7 @@ pub struct Controls {
     pub logo: Window,
     pub language_label: Window,
     pub language: Combo,
+    pub reset: Window,
     pub reload: Window,
     /// What the trainer is connected to
     pub connection: Window,
@@ -203,8 +205,11 @@ impl Controls {
         b.on_background(language_label);
         let language = b.combo(id::LANGUAGE);
         b.on_background(language.0);
-        let reload = b.button("Reload", id::RELOAD);
-        b.on_background(reload);
+        let [reset, reload] =
+            [("Reset all", id::RESET), ("Reload", id::RELOAD)].map(|(text, id)| {
+                let button = b.button(text, id);
+                b.on_background(button)
+            });
         let connection = b.text("", SS_OWNERDRAW);
         let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
         let log = b.log();
@@ -214,6 +219,7 @@ impl Controls {
             logo,
             language_label,
             language,
+            reset,
             reload,
             connection,
             heads,

@@ -3,8 +3,7 @@
 An unofficial trainer for the game **Lightyear Frontier**. It opens its own window next to the running
 game. The window is available in English and German.
 
-This is the first step: the window and the loader that connects it to the game. Functions that change
-the game, such as editing items, follow.
+It shows your inventory and changes it: add items, delete them and set their amounts.
 
 No files in the game folder are changed, and the trainer can be updated while the game is running. This
 is a fan project and has no connection to the developer or publisher of the game.
@@ -16,6 +15,13 @@ is a fan project and has no connection to the developer or publisher of the game
 1. Put `LFTrainer.exe`, `LFTrainerCore.dll` and `LFTrainerLoader.dll` into the same folder.
 2. Start `LFTrainer.exe`, before or after the game. It connects by itself as soon as the game is running.
 
+- **Inventory** shows the inventory of your mech once a save is loaded:
+  - Select an item to set its amount or to delete it.
+  - Search for an item in the last row, enter an amount and add it.
+  - The mech can carry too much this way, which slows it down as usual.
+  - Water and large items such as logs are not in the list, because the game does not keep them in the
+    inventory.
+  - When you play together, only your own inventory changes. If you are a guest, the host has to accept it.
 - **Reload** loads a new version of `LFTrainerCore.dll` without restarting the game. Starting
   `LFTrainer.exe` again does the same. A new `LFTrainerLoader.dll` needs a restart of the game.
 - **Diagnostics** writes `LFTrainer-Diagnostics.txt` next to the EXE, with the version of the game and the
@@ -53,6 +59,12 @@ cargo clippy --workspace --all-targets
 
 ```powershell
 cargo fmt --all
+```
+
+One more test looks for everything the inventory needs in the running game with a loaded save. It only reads:
+
+```powershell
+cargo test -p trainer-core --lib running_game -- --ignored --nocapture
 ```
 
 ### Source code

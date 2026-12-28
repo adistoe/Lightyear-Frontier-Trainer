@@ -8,7 +8,7 @@ It shows your inventory and changes it: add items, delete them and set their amo
 No files in the game folder are changed, and the trainer can be updated while the game is running. This
 is a fan project and has no connection to the developer or publisher of the game.
 
-![The trainer window with the connection to the game and the list of events](docs/screenshot.png)
+![The trainer window with the inventory and the list of events](docs/screenshot.png)
 
 ## Use
 

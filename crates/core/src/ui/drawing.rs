@@ -70,11 +70,8 @@ impl Ui {
         }
         canvas.fill(rect, &self.theme.background);
         canvas.set_transparent();
-        for card in self.layout.cards.get().iter() {
-            self.paint_card(canvas, card.rect);
-            if let Some(title) = card.title {
-                self.paint_title(canvas, self.head_of(card.rect), t(title), self.s(4));
-            }
+        for &card in self.layout.cards.get().iter() {
+            self.paint_card(canvas, card);
         }
         for &field in &self.controls.groups.fields {
             if field.is_visible() {

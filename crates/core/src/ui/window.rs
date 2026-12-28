@@ -235,7 +235,7 @@ fn window_place(settings: &Settings, theme: &Theme) -> (i32, i32, i32, i32) {
     };
     let (mut width, mut height) = (
         size("WindowW", 1040, LEAST.0),
-        size("WindowH", 820, LEAST.1),
+        size("WindowH", 660, LEAST.1),
     );
     let (mut x, mut y) = window_position().unwrap_or((80, 80));
     if !settings.text("WindowX").is_empty() {
@@ -413,8 +413,6 @@ impl Ui {
             self.draw_entry(item);
         } else if control == self.controls.logo {
             self.draw_logo(canvas, item.rcItem);
-        } else if control == self.controls.connection {
-            self.draw_connection(canvas, item.rcItem);
         } else {
             self.draw_button(item);
         }

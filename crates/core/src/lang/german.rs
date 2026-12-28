@@ -27,22 +27,6 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Yes", "Ja"),
     ("No", "Nein"),
     // Connection
-    ("Connection", "Verbindung"),
-    ("not running", "läuft nicht"),
-    ("running", "läuft"),
-    ("loaded", "geladen"),
-    ("waiting", "wartet"),
-    ("loading …", "lädt …"),
-    ("ready", "bereit"),
-    (
-        "Start the game and the trainer connects by itself.",
-        "Starte das Spiel, der Trainer verbindet sich von selbst.",
-    ),
-    (
-        "The trainer continues as soon as the game answers.",
-        "Der Trainer macht weiter, sobald das Spiel antwortet.",
-    ),
-    ("Everything is ready.", "Alles ist bereit."),
     (
         "Waiting for Lightyear Frontier …",
         "Warte auf Lightyear Frontier …",

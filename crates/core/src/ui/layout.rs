@@ -17,7 +17,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::Ui;
-use super::connection::{CONNECTION_ROW, CONNECTION_ROWS};
 use super::fields::FIELD_PADDING;
 use super::sections::Section;
 use super::state::State;
@@ -25,18 +24,11 @@ use crate::settings::Settings;
 use crate::win::Window;
 use crate::win::gdi::draw_at_once;
 
-/// An area with a title.
-#[derive(Clone)]
-pub struct Card {
-    pub rect: RECT,
-    /// `None` if a button shows the title
-    pub title: Option<&'static str>,
-}
-
 pub struct Layout {
     /// The unfolded sections
     pub open: [Cell<bool>; Section::COUNT],
-    pub cards: State<Vec<Card>>,
+    /// The frames of the sections
+    pub cards: State<Vec<RECT>>,
     scroll: Cell<i32>,
     content_height: Cell<i32>,
     is_arranging: Cell<bool>,
@@ -140,16 +132,13 @@ impl<'a> Arrangement<'a> {
         (left, self.panel - 2 * left)
     }
 
-    fn card(&self, top: i32, bottom: i32, title: Option<&'static str>) -> Card {
+    fn card(&self, top: i32, bottom: i32) -> RECT {
         let margin = self.s(MARGIN);
-        Card {
-            rect: RECT {
-                left: margin,
-                top,
-                right: self.panel - margin,
-                bottom,
-            },
-            title,
+        RECT {
+            left: margin,
+            top,
+            right: self.panel - margin,
+            bottom,
         }
     }
 
@@ -162,7 +151,6 @@ impl<'a> Arrangement<'a> {
         };
         let mut cards = Vec::new();
         let mut y = self.title_bar(top);
-        y = self.connection(y, &mut cards);
         for section in Section::SHOWN {
             y = self.section(y, section, log_height, &mut cards);
         }
@@ -208,18 +196,7 @@ impl<'a> Arrangement<'a> {
         y + row + self.s(10)
     }
 
-    fn connection(&self, y: i32, cards: &mut Vec<Card>) -> i32 {
-        let (left, width) = self.inside();
-        let top = y + self.s(HEAD + PADDING);
-        // One more row for the hint
-        let height = self.s(CONNECTION_ROW) * (CONNECTION_ROWS + 1);
-        self.put(self.ui.controls.connection, left, top, width, height);
-        let bottom = top + height + self.s(PADDING / 2);
-        cards.push(self.card(y, bottom, Some("Connection")));
-        bottom + self.s(CARD_GAP)
-    }
-
-    fn section(&self, y: i32, section: Section, log_height: i32, cards: &mut Vec<Card>) -> i32 {
+    fn section(&self, y: i32, section: Section, log_height: i32, cards: &mut Vec<RECT>) -> i32 {
         let mut bottom = y + self.s(HEAD + 4);
         if self.ui.layout.is_open(section) {
             let top = y + self.s(HEAD + PADDING);
@@ -233,8 +210,8 @@ impl<'a> Arrangement<'a> {
                 self.hide(control);
             }
         }
-        let card = self.card(y, bottom, None);
-        let head = self.ui.head_of(card.rect);
+        let card = self.card(y, bottom);
+        let head = self.ui.head_of(card);
         self.put(
             self.ui.controls.heads[section as usize],
             head.left,
@@ -405,7 +382,7 @@ impl Ui {
         }
         layout
             .cards
-            .update(|cards| cards.iter_mut().for_each(|card| shift(&mut card.rect)));
+            .update(|cards| cards.iter_mut().for_each(shift));
         let visible = self.content.client_rect().bottom;
         self.set_scroll_bar(layout.content_height.get(), visible);
         self.content.scroll_content(distance);

@@ -33,8 +33,6 @@ pub const BUTTON_OFF: COLORREF = rgb(60, 14, 40);
 pub const BUTTON_EDGE: COLORREF = rgb(232, 84, 32);
 /// Drop-down lists
 pub const FIELD: COLORREF = rgb(76, 8, 38);
-pub const GOOD: COLORREF = rgb(74, 222, 88);
-pub const BAD: COLORREF = rgb(255, 92, 72);
 
 /// Only this process sees the font.
 const FACE: &str = "Lato";

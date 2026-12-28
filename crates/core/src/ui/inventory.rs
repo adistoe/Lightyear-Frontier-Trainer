@@ -129,7 +129,7 @@ impl Ui {
 
     /// Shows the current inventory.
     pub fn refresh_inventory(&self) {
-        if self.setup.off_screen {
+        if self.setup.off_screen && self.is_ready() {
             let (items, inventory) = sample();
             self.set_items(items);
             self.show_inventory(Some(inventory));

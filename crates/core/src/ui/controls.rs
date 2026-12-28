@@ -75,8 +75,6 @@ pub struct Controls {
     pub reset: Window,
     pub diagnostics: Window,
     pub reload: Window,
-    /// What the trainer is connected to
-    pub connection: Window,
     /// The title rows of the sections
     pub heads: [Window; Section::COUNT],
     pub inventory: List,
@@ -265,7 +263,6 @@ impl Controls {
             let button = b.button(text, id);
             b.on_background(button)
         });
-        let connection = b.text("", SS_OWNERDRAW);
         let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
         b.section = Some(Section::Inventory);
         let inventory = b.inventory();
@@ -292,7 +289,6 @@ impl Controls {
             reset,
             diagnostics,
             reload,
-            connection,
             heads,
             inventory,
             count,

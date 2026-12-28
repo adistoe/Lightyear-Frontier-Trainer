@@ -80,6 +80,11 @@ impl Ui {
         self.connection.next_check.set(Some(next));
     }
 
+    /// Whether the game answers.
+    pub fn is_ready(&self) -> bool {
+        self.connection.link.get() == Link::Ready
+    }
+
     /// What the player can do, below the rows.
     fn connection_hint(&self) -> &'static str {
         match self.connection.link.get() {

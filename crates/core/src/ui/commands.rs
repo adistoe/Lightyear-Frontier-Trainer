@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::BufWriter;
 
-use windows_sys::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE;
+use windows_sys::Win32::UI::WindowsAndMessaging::{CBN_SELCHANGE, EN_CHANGE};
 
 use super::Ui;
 use super::controls::id;
@@ -31,6 +31,11 @@ impl Ui {
             }
             id::DIAGNOSTICS => self.run_diagnostics(),
             id::RESET => self.reset_all(),
+            id::ENTER => self.on_enter(),
+            id::SEARCH if event == EN_CHANGE => self.show_items(),
+            id::SET_COUNT => self.set_count(),
+            id::DELETE => self.delete_item(),
+            id::ADD => self.add_item(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
         }

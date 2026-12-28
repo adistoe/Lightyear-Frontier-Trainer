@@ -26,7 +26,7 @@ use windows_sys::Win32::System::Threading::{
     EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Controls::{
-    DRAWITEMSTRUCT, NM_CUSTOMDRAW, NMHDR, NMLVCUSTOMDRAW, ODT_COMBOBOX,
+    DRAWITEMSTRUCT, LVN_ITEMCHANGED, NM_CUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW, ODT_COMBOBOX,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, HWND_TOP,
@@ -41,7 +41,9 @@ use windows_sys::core::{PCWSTR, w};
 
 use super::connection::Connection;
 use super::controls::Controls;
+use super::inventory::InventoryView;
 use super::layout::Layout;
+use super::sections::Section;
 use super::state::State;
 use super::theme::Theme;
 use super::{Setup, TITLE, UI, Ui, dialog, panel, timer, with_ui};
@@ -233,7 +235,7 @@ fn window_place(settings: &Settings, theme: &Theme) -> (i32, i32, i32, i32) {
     };
     let (mut width, mut height) = (
         size("WindowW", 1040, LEAST.0),
-        size("WindowH", 520, LEAST.1),
+        size("WindowH", 820, LEAST.1),
     );
     let (mut x, mut y) = window_position().unwrap_or((80, 80));
     if !settings.text("WindowX").is_empty() {
@@ -320,6 +322,7 @@ impl Ui {
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
             connection: Connection::default(),
+            inventory: InventoryView::default(),
             events: State::default(),
             settings,
             theme,
@@ -424,8 +427,14 @@ impl Ui {
                 self.apply_language();
                 self.is_new.set(false);
                 self.check_connection();
+                self.refresh_inventory();
             }
-            timer::POLL if !self.is_new.get() => self.check_connection(),
+            timer::POLL if !self.is_new.get() => {
+                self.check_connection();
+                if self.layout.is_open(Section::Inventory) && !self.main.is_minimized() {
+                    self.refresh_inventory();
+                }
+            }
             _ => {}
         }
     }
@@ -438,12 +447,22 @@ impl Ui {
     unsafe fn on_notify(&self, lparam: LPARAM) -> Option<LRESULT> {
         // SAFETY: Every notification starts with this structure.
         let header = unsafe { &*(lparam as *const NMHDR) };
-        let log = self.controls.log;
-        if header.hwndFrom != log.0.0 || header.code != NM_CUSTOMDRAW {
-            return None;
+        let tables = [self.controls.inventory, self.controls.log];
+        let table = tables
+            .into_iter()
+            .find(|table| table.0.0 == header.hwndFrom)?;
+        match header.code {
+            NM_CUSTOMDRAW => {
+                // SAFETY: Tables send this structure when they are drawn.
+                Some(self.draw_table(table, unsafe { &*(lparam as *const NMLVCUSTOMDRAW) }))
+            }
+            LVN_ITEMCHANGED if table.0 == self.controls.inventory.0 => {
+                // SAFETY: Tables send this structure with the message.
+                self.on_inventory_change(unsafe { &*(lparam as *const NMLISTVIEW) });
+                Some(0)
+            }
+            _ => None,
         }
-        // SAFETY: Tables send this structure when they are drawn.
-        Some(self.draw_table(log, unsafe { &*(lparam as *const NMLVCUSTOMDRAW) }))
     }
 
     fn shut_down(&self) {

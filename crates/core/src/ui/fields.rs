@@ -19,6 +19,9 @@ use crate::win::{Combo, Window};
 
 const TEXT_FORMAT: u32 = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
 
+/// From the frame of a field to its text
+pub const FIELD_PADDING: (i32, i32) = (9, 5);
+
 /// Makes a drop-down list as high as a button.
 pub fn set_combo_height(combo: Window, theme: &Theme) {
     const CLOSED: WPARAM = WPARAM::MAX;
@@ -31,13 +34,25 @@ pub fn set_combo_height(combo: Window, theme: &Theme) {
 }
 
 impl Ui {
-    fn paint_field(&self, canvas: Canvas, rect: RECT, has_focus: bool) {
+    pub fn paint_field(&self, canvas: Canvas, rect: RECT, has_focus: bool) {
         let edge = if has_focus {
             (theme::GOLD, self.s(2))
         } else {
             (theme::FRAME, self.s(1))
         };
         canvas.cut_box(rect, self.s(6), theme::FIELD, Some(edge));
+    }
+
+    /// The place of the frame around a field.
+    pub fn field_rect(&self, field: Window) -> RECT {
+        let (inside, panel) = (field.rect(), self.content.rect());
+        let rect = RECT {
+            left: inside.left - panel.left,
+            top: inside.top - panel.top,
+            right: inside.right - panel.left,
+            bottom: inside.bottom - panel.top,
+        };
+        shrink(rect, -self.s(FIELD_PADDING.0), -self.s(FIELD_PADDING.1))
     }
 
     fn paint_combo(&self, window: Window, canvas: Canvas) {
@@ -129,6 +144,19 @@ pub fn on_open_list(message: Message) -> Option<LRESULT> {
         _ => return None,
     };
     Some(result)
+}
+
+/// The messages of a text field. Its frame belongs to the panel.
+pub fn on_field(message: Message) -> Option<LRESULT> {
+    let field = message.window;
+    match message.id {
+        WM_SETFOCUS | WM_KILLFOCUS => {
+            let result = message.default();
+            with_ui(|ui| ui.content.invalidate_rect(ui.field_rect(field)));
+            Some(result)
+        }
+        _ => None,
+    }
 }
 
 /// The messages of a drop-down list.

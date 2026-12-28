@@ -6,6 +6,7 @@ pub(crate) mod controls;
 mod dialog;
 mod drawing;
 mod fields;
+mod inventory;
 mod language;
 pub(crate) mod layout;
 mod panel;
@@ -27,6 +28,7 @@ use crate::win::Window;
 use connection::Connection;
 use controls::Controls;
 use dialog::Dialog;
+use inventory::InventoryView;
 use layout::Layout;
 use state::State;
 use theme::Theme;
@@ -41,7 +43,7 @@ pub mod timer {
     pub const ALL: [usize; 2] = [FIRST, POLL];
 }
 
-/// How the window opens. The demo keeps it off the screen.
+/// How the window opens. The demo keeps it off the screen, with an example of an inventory.
 #[derive(Clone, Copy, Default)]
 pub struct Setup {
     pub off_screen: bool,
@@ -66,6 +68,7 @@ pub struct Ui {
     /// The window was not filled yet
     pub is_new: Cell<bool>,
     pub connection: Connection,
+    pub inventory: InventoryView,
     pub events: State<VecDeque<String>>,
 }
 

@@ -76,6 +76,11 @@ impl Ui {
                 self.paint_title(canvas, self.head_of(card.rect), t(title), self.s(4));
             }
         }
+        for &field in &self.controls.groups.fields {
+            if field.is_visible() {
+                self.paint_field(canvas, self.field_rect(field), field.has_focus());
+            }
+        }
     }
 
     /// The part of a card with its title, inside the frame.

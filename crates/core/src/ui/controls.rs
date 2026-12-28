@@ -9,22 +9,26 @@ use windows_sys::Win32::System::SystemServices::{
     SS_ENDELLIPSIS, SS_NOPREFIX, SS_OWNERDRAW, SS_RIGHT,
 };
 use windows_sys::Win32::UI::Controls::{
-    LVCFMT_LEFT, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_INFOTIP, LVS_EX_LABELTIP,
-    LVS_NOSORTHEADER, LVS_REPORT, LVS_SINGLESEL, WC_COMBOBOXW, WC_LISTVIEWW,
+    EM_SETLIMITTEXT, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
+    LVS_EX_INFOTIP, LVS_EX_LABELTIP, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS,
+    LVS_SINGLESEL, WC_COMBOBOXW, WC_LISTVIEWW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BS_OWNERDRAW, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CBS_OWNERDRAWFIXED, CreateWindowExW, WS_CHILD,
-    WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    BS_OWNERDRAW, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CBS_OWNERDRAWFIXED, CreateWindowExW,
+    ES_AUTOHSCROLL, ES_NUMBER, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
 use super::drawing::on_button;
-use super::fields::{on_combo, on_open_list, set_combo_height};
+use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::rows::on_table_head;
 use super::sections::Section;
 use super::theme::{self, Theme};
 use crate::win::common_controls::{DarkLook, set_row_height, subclass, use_dark_look};
 use crate::win::{Combo, List, Window};
+
+/// Enough for the most that the game allows
+const COUNT_DIGITS: usize = 6;
 
 /// The numbers of the controls that send commands.
 pub mod id {
@@ -34,6 +38,16 @@ pub mod id {
     pub const LOG: u16 = 102;
     pub const DIAGNOSTICS: u16 = 103;
     pub const RESET: u16 = 104;
+    pub const INVENTORY: u16 = 110;
+    pub const COUNT: u16 = 111;
+    pub const SET_COUNT: u16 = 112;
+    pub const DELETE: u16 = 113;
+    pub const SEARCH: u16 = 114;
+    pub const ITEMS: u16 = 115;
+    pub const ADD_COUNT: u16 = 116;
+    pub const ADD: u16 = 117;
+    /// The Enter key (`IDOK`)
+    pub const ENTER: u16 = 1;
     /// The first of the title rows
     pub const SECTION: u16 = 250;
 }
@@ -45,6 +59,8 @@ pub struct Groups {
     pub sections: [Vec<Window>; Section::COUNT],
     /// Texts and buttons on the window background
     pub on_background: BTreeSet<Window>,
+    /// Text fields, whose frames are drawn by the panel
+    pub fields: BTreeSet<Window>,
     /// Texts in gray
     pub muted: BTreeSet<Window>,
     /// Their texts follow the selected language
@@ -63,6 +79,17 @@ pub struct Controls {
     pub connection: Window,
     /// The title rows of the sections
     pub heads: [Window; Section::COUNT],
+    pub inventory: List,
+    /// The new amount of the selected item
+    pub count: Window,
+    pub set_count: Window,
+    pub delete: Window,
+    pub weight: Window,
+    /// Limits the list of items that can be added
+    pub search: Window,
+    pub items: Combo,
+    pub add_count: Window,
+    pub add: Window,
     /// What has happened, the latest first
     pub log: List,
     pub status: Window,
@@ -180,6 +207,28 @@ impl Builder<'_> {
         table
     }
 
+    /// A text field, or one for numbers.
+    fn field(&mut self, text: &str, style: u32, most: usize, id: u16) -> Window {
+        let style = style | ES_AUTOHSCROLL as u32 | WS_TABSTOP;
+        let field = self.control(w!("EDIT"), text, style, id);
+        field.send_number(EM_SETLIMITTEXT, most, 0);
+        subclass(field, on_field);
+        self.groups.fields.insert(field);
+        field
+    }
+
+    fn inventory(&mut self) -> List {
+        let style = LVS_SINGLESEL | LVS_NOSORTHEADER | LVS_SHOWSELALWAYS;
+        let table = self.table(style, LVS_EX_LABELTIP, id::INVENTORY);
+        for (index, format) in [LVCFMT_LEFT, LVCFMT_RIGHT, LVCFMT_RIGHT]
+            .into_iter()
+            .enumerate()
+        {
+            table.insert_column(index, self.theme.scale(64), format);
+        }
+        table
+    }
+
     fn log(&mut self) -> List {
         self.section = Some(Section::Activity);
         let tips = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
@@ -218,6 +267,21 @@ impl Controls {
         });
         let connection = b.text("", SS_OWNERDRAW);
         let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
+        b.section = Some(Section::Inventory);
+        let inventory = b.inventory();
+        let number = ES_NUMBER as u32;
+        let count = b.field("", number, COUNT_DIGITS, id::COUNT);
+        let set_count = b.button("Set amount", id::SET_COUNT);
+        let delete = b.button("Delete", id::DELETE);
+        let weight = b.text("", SS_RIGHT | SS_ENDELLIPSIS);
+        b.groups.muted.insert(weight);
+        let search = b.field("", 0, 50, id::SEARCH);
+        let items = b.combo(id::ITEMS);
+        if let Some(list) = items.open_part() {
+            use_dark_look(list, DarkLook::Explorer);
+        }
+        let add_count = b.field("1", number, COUNT_DIGITS, id::ADD_COUNT);
+        let add = b.button("Add item", id::ADD);
         let log = b.log();
         b.parent = bar;
         let status = b.text("", SS_ENDELLIPSIS);
@@ -230,6 +294,15 @@ impl Controls {
             reload,
             connection,
             heads,
+            inventory,
+            count,
+            set_count,
+            delete,
+            weight,
+            search,
+            items,
+            add_count,
+            add,
             log,
             status,
             groups: b.groups,

@@ -5,8 +5,8 @@ use windows_sys::Win32::Graphics::Gdi::{HDC, SetBkColor};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, GetScrollInfo, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP,
     SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLINFO, SIF_ALL, WHEEL_DELTA, WM_COMMAND,
-    WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND, WM_MOUSEWHEEL, WM_NOTIFY,
-    WM_PAINT, WM_PRINTCLIENT, WM_VSCROLL,
+    WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND, WM_MOUSEWHEEL,
+    WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_VSCROLL,
 };
 
 use super::window::guard;
@@ -40,6 +40,7 @@ impl Ui {
                 // SAFETY: Passes the message on as it is.
                 Some(unsafe { self.main.send(id, wparam, lparam) })
             }
+            WM_CTLCOLOREDIT => Some(self.color_field(Canvas(wparam as HDC))),
             WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => {
                 Some(self.color_control(Canvas(wparam as HDC), Window(lparam as HWND)))
             }
@@ -68,6 +69,12 @@ impl Ui {
 
     fn color_control(&self, canvas: Canvas, control: Window) -> LRESULT {
         let groups = &self.controls.groups;
+        if groups.fields.contains(&control) {
+            // A field that is switched off
+            let brush = self.color_field(canvas);
+            canvas.set_text_color(theme::TEXT_OFF);
+            return brush;
+        }
         let is_muted = groups.muted.contains(&control);
         canvas.set_text_color(if is_muted { theme::MUTED } else { theme::TEXT });
         let (color, brush) = self.surface(control);
@@ -76,7 +83,7 @@ impl Ui {
         brush.as_brush() as LRESULT
     }
 
-    /// The colors of open lists.
+    /// The colors of fields and open lists.
     pub fn color_field(&self, canvas: Canvas) -> LRESULT {
         canvas.set_text_color(theme::TEXT);
         // SAFETY: The canvas belongs to the message.

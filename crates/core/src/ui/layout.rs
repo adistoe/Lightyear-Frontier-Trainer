@@ -18,6 +18,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::Ui;
 use super::connection::{CONNECTION_ROW, CONNECTION_ROWS};
+use super::fields::FIELD_PADDING;
 use super::sections::Section;
 use super::state::State;
 use crate::settings::Settings;
@@ -58,7 +59,7 @@ impl Layout {
     }
 }
 
-const MANY_CONTROLS: i32 = 20;
+const MANY_CONTROLS: i32 = 30;
 
 // Sizes in pixels at 100 %
 /// Around the cards
@@ -72,6 +73,8 @@ pub const HEAD: i32 = 32;
 /// The height of a button
 const ROW: i32 = 28;
 const TEXT: i32 = 18;
+/// The height of the table with the inventory
+const INVENTORY: i32 = 236;
 /// The least height of the table with the events
 const LOG: i32 = 120;
 
@@ -160,7 +163,7 @@ impl<'a> Arrangement<'a> {
         let mut cards = Vec::new();
         let mut y = self.title_bar(top);
         y = self.connection(y, &mut cards);
-        for section in Section::ALL {
+        for section in Section::SHOWN {
             y = self.section(y, section, log_height, &mut cards);
         }
         if self.moves.is_some() {
@@ -221,6 +224,7 @@ impl<'a> Arrangement<'a> {
         if self.ui.layout.is_open(section) {
             let top = y + self.s(HEAD + PADDING);
             let end = match section {
+                Section::Inventory => self.inventory(top),
                 Section::Activity => self.activity(top, log_height),
             };
             bottom = end + self.s(PADDING);
@@ -240,6 +244,54 @@ impl<'a> Arrangement<'a> {
         );
         cards.push(card);
         bottom + self.s(CARD_GAP)
+    }
+
+    /// Places a text field inside its frame.
+    fn put_field(&self, field: Window, x: i32, y: i32, width: i32) {
+        let (across, down) = (self.s(FIELD_PADDING.0), self.s(FIELD_PADDING.1));
+        let height = self.s(ROW) - 2 * down;
+        self.put(field, x + across, y + down, width - 2 * across, height);
+    }
+
+    fn inventory(&self, y: i32) -> i32 {
+        let controls = &self.ui.controls;
+        let (left, width) = self.inside();
+        let (row, gap, table) = (self.s(ROW), self.s(8), controls.inventory);
+        let (count, button) = (self.s(100), self.s(140));
+        self.put(*table, left, y, width, self.s(INVENTORY));
+        if self.moves.is_some() {
+            // SAFETY: Has no requirements.
+            let scroll_bar = unsafe { GetSystemMetrics(SM_CXVSCROLL) };
+            let number = self.s(120);
+            table.set_column_width(0, width - 2 * number - scroll_bar);
+            table.set_column_width(1, number);
+            table.set_column_width(2, number);
+        }
+
+        // The selected item
+        let y = y + self.s(INVENTORY) + gap;
+        let mut x = left;
+        self.put_field(controls.count, x, y, count);
+        x += count + gap;
+        for control in [controls.set_count, controls.delete] {
+            self.put(control, x, y, button, row);
+            x += button + gap;
+        }
+        let rest = left + width - x;
+        self.put(controls.weight, x, y + self.s(6), rest, self.s(TEXT));
+
+        // A new item
+        let y = y + row + gap;
+        let search = self.s(180);
+        self.put_field(controls.search, left, y, search);
+        let x = left + search + gap;
+        let right = left + width - button;
+        let list = right - gap - count - gap - x;
+        // The height includes the open list.
+        self.put(controls.items.0, x, y, list, self.s(400));
+        self.put_field(controls.add_count, right - gap - count, y, count);
+        self.put(controls.add, right, y, button, row);
+        y + row
     }
 
     fn activity(&self, y: i32, height: i32) -> i32 {

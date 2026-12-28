@@ -44,6 +44,11 @@ impl Ui {
         for (index, title) in ["Time", "Event"].into_iter().enumerate() {
             controls.log.set_column_title(index, t(title));
         }
+        for (index, title) in ["Item", "Amount", "Weight"].into_iter().enumerate() {
+            controls.inventory.set_column_title(index, t(title));
+        }
+        controls.search.set_hint(t("Search item"));
+        self.show_weight();
         self.fill_languages(selected);
         self.show_link();
         self.arrange();

@@ -4,15 +4,20 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Activity,
+    Inventory,
 }
 
 impl Section {
-    pub const COUNT: usize = 1;
-    pub const ALL: [Self; Self::COUNT] = [Self::Activity];
+    pub const COUNT: usize = 2;
+    /// By their numbers
+    pub const ALL: [Self; Self::COUNT] = [Self::Activity, Self::Inventory];
+    /// From top to bottom
+    pub const SHOWN: [Self; Self::COUNT] = [Self::Inventory, Self::Activity];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Activity => "Activity",
+            Self::Inventory => "Inventory",
         }
     }
 
@@ -24,7 +29,7 @@ impl Section {
     /// Whether it is open the first time.
     pub fn starts_open(self) -> bool {
         match self {
-            Self::Activity => true,
+            Self::Activity | Self::Inventory => true,
         }
     }
 }

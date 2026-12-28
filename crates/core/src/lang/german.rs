@@ -53,6 +53,43 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Trainer {0} is connected to the game.",
         "Trainer {0} ist mit dem Spiel verbunden.",
     ),
+    // Inventory
+    ("Inventory", "Inventar"),
+    ("Item", "Gegenstand"),
+    ("Amount", "Menge"),
+    ("Weight", "Gewicht"),
+    ("Weight: {0} of {1}", "Gewicht: {0} von {1}"),
+    (
+        "Load a save to see your inventory.",
+        "Lade einen Spielstand, um dein Inventar zu sehen.",
+    ),
+    ("Set amount", "Menge setzen"),
+    ("Delete", "Löschen"),
+    ("Search item", "Gegenstand suchen"),
+    ("Add item", "Hinzufügen"),
+    ("Enter an amount.", "Gib eine Menge ein."),
+    ("Delete item", "Gegenstand löschen"),
+    (
+        "Delete {0} x {1} from the inventory? This cannot be undone.",
+        "{0} x {1} aus dem Inventar löschen? Das lässt sich nicht rückgängig machen.",
+    ),
+    ("{0} deleted.", "{0} gelöscht."),
+    (
+        "{0}: the amount is now {1}.",
+        "{0}: Die Menge ist jetzt {1}.",
+    ),
+    (
+        "{0}: the game has not confirmed the change yet, the amount is {1}.",
+        "{0}: Das Spiel hat die Änderung noch nicht bestätigt, die Menge ist {1}.",
+    ),
+    (
+        "The inventory is not available right now.",
+        "Das Inventar ist gerade nicht verfügbar.",
+    ),
+    (
+        "This version of the game does not fit the inventory editor.",
+        "Diese Version des Spiels passt nicht zum Inventar-Editor.",
+    ),
     // Activity
     ("Activity", "Aktivität"),
     ("Time", "Zeit"),

@@ -1,0 +1,403 @@
+//! Finds objects, functions and properties of the Unreal Engine 4.27 by their names.
+
+use std::ffi::c_void;
+use std::marker::PhantomData;
+use std::mem::transmute;
+
+use super::memory::{Memory, Plain};
+
+/// What was not found.
+pub type Missing = &'static str;
+
+/// Offsets that are the same in every game with this version of the engine
+mod offset {
+    pub const CLASS: usize = 0x10;
+    pub const NAME: usize = 0x18;
+    // Classes
+    pub const NEXT: usize = 0x28;
+    pub const SUPER: usize = 0x40;
+    pub const FUNCTIONS: usize = 0x48;
+    pub const PROPERTIES: usize = 0x50;
+    // Functions
+    pub const PARAMETERS_SIZE: usize = 0xB6;
+    // Properties
+    pub const PROPERTY_NEXT: usize = 0x20;
+    pub const PROPERTY_NAME: usize = 0x28;
+    pub const PROPERTY_OFFSET: usize = 0x4C;
+    // The table of names
+    pub const NAME_BLOCKS: usize = 0x10;
+    // The table of objects
+    pub const OBJECT_COUNT: usize = 0x14;
+    /// `UObject::ProcessEvent` in the table of virtual functions
+    pub const PROCESS_EVENT: usize = 0x220;
+}
+
+const OBJECTS_PER_CHUNK: usize = 0x1_0000;
+const NAME_BLOCK_SIZE: u32 = 0x2_0000;
+const MOST_NAME_BLOCKS: u32 = 8192;
+/// Protects against endless lists
+const MOST_ENTRIES: usize = 10_000;
+
+/// A name of the engine: its number in the table of names, and the number at its end.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Name(pub [u32; 2]);
+
+// SAFETY: It consists of numbers.
+unsafe impl Plain for Name {}
+
+/// A list of the engine, also used for texts.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Array {
+    data: usize,
+    count: i32,
+    capacity: i32,
+}
+
+// SAFETY: It consists of numbers.
+unsafe impl Plain for Array {}
+
+/// A function of the game with the structure of its parameters.
+pub struct Function<P> {
+    address: usize,
+    parameters: PhantomData<fn(P)>,
+}
+
+impl<P> Clone for Function<P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P> Copy for Function<P> {}
+
+/// The code and data of the game in memory.
+struct Image {
+    code: std::ops::Range<usize>,
+    data: std::ops::Range<usize>,
+}
+
+impl Image {
+    fn read(memory: Memory, base: usize) -> Option<Self> {
+        const SECTION: usize = 40;
+        let head = base + memory.read::<u32>(base + 0x3C)? as usize;
+        let count = memory.read::<u16>(head + 6)?;
+        let first = head + 24 + usize::from(memory.read::<u16>(head + 20)?);
+        let section = |name: &[u8; 8]| {
+            let mut sections = (0..usize::from(count)).map(|index| first + index * SECTION);
+            let at = sections.find(|&at| memory.read::<[u8; 8]>(at).as_ref() == Some(name))?;
+            let [size, start] = memory.read::<[u32; 2]>(at + 8)?;
+            let start = base + start as usize;
+            Some(start..start + size as usize)
+        };
+        Some(Self {
+            code: section(b".text\0\0\0")?,
+            data: section(b".data\0\0\0")?,
+        })
+    }
+}
+
+fn halves(word: usize) -> (u32, u32) {
+    (word as u32, (word >> 32) as u32)
+}
+
+/// Whether the table of objects can start with these words.
+fn is_object_table(words: &[usize]) -> bool {
+    let &[chunks, _, elements, chunk_counts, ..] = words else {
+        return false;
+    };
+    let (most, count) = halves(elements);
+    let (most_chunks, chunk_count) = halves(chunk_counts);
+    let needed = |count: u32| count.div_ceil(OBJECTS_PER_CHUNK as u32);
+    chunks != 0
+        && (100_000..100_000_000).contains(&most)
+        && (1..=most).contains(&count)
+        && most_chunks == needed(most)
+        && chunk_count == needed(count)
+}
+
+/// Whether the table of names can start with these words. Its first name still has to be checked.
+fn is_name_table(words: &[usize]) -> bool {
+    let &[_, position, block, ..] = words else {
+        return false;
+    };
+    let (blocks, used) = halves(position);
+    (1..MOST_NAME_BLOCKS).contains(&blocks)
+        && used <= NAME_BLOCK_SIZE
+        && block != 0
+        && block.is_multiple_of(0x1_0000)
+}
+
+/// Access to the engine. Reading works on every thread, calling only on the main thread.
+#[derive(Clone, Copy, Debug)]
+pub struct Engine {
+    pub memory: Memory,
+    names: usize,
+    objects: usize,
+    code: (usize, usize),
+}
+
+impl Engine {
+    /// Finds the engine in the module at this address.
+    pub fn find(memory: Memory, base: usize) -> Result<Self, Missing> {
+        let image = Image::read(memory, base).ok_or("module")?;
+        let words = memory
+            .read_many::<usize>(image.data.start, image.data.len() / size_of::<usize>())
+            .ok_or("data")?;
+        let address = |index: usize| image.data.start + index * size_of::<usize>();
+        let objects = (0..words.len())
+            .find(|&index| is_object_table(&words[index..]))
+            .ok_or("table of objects")?;
+        let names = (0..words.len())
+            .find(|&index| {
+                is_name_table(&words[index..])
+                    && memory
+                        .read::<[u8; 6]>(words[index + 2])
+                        .is_some_and(|b| &b[2..] == b"None")
+            })
+            .ok_or("table of names")?;
+        Ok(Self {
+            memory,
+            names: address(names),
+            objects: address(objects),
+            code: (image.code.start, image.code.end),
+        })
+    }
+
+    pub fn pointer(&self, address: usize) -> Option<usize> {
+        self.memory
+            .read::<usize>(address)
+            .filter(|&pointer| pointer != 0)
+    }
+
+    /// The text of a name, without the number at its end.
+    pub fn name_text(&self, name: Name) -> Option<String> {
+        let number = name.0[0] as usize;
+        let block = self.names + offset::NAME_BLOCKS + (number >> 16) * size_of::<usize>();
+        let entry = self.pointer(block)? + (number & 0xFFFF) * 2;
+        let head = self.memory.read::<u16>(entry)?;
+        let length = usize::from(head >> 6);
+        if head & 1 == 0 {
+            let text = self.memory.read_many::<u8>(entry + 2, length)?;
+            Some(String::from_utf8_lossy(&text).into_owned())
+        } else {
+            let text = self.memory.read_many::<u16>(entry + 2, length)?;
+            Some(String::from_utf16_lossy(&text))
+        }
+    }
+
+    /// The engine ignores upper and lower case.
+    fn is_named(&self, address: usize, text: &str) -> bool {
+        self.memory
+            .read::<Name>(address)
+            .and_then(|name| self.name_text(name))
+            .is_some_and(|name| name.eq_ignore_ascii_case(text))
+    }
+
+    pub fn class_of(&self, object: usize) -> Option<usize> {
+        self.pointer(object + offset::CLASS)
+    }
+
+    /// All objects, the oldest first.
+    fn objects(&self) -> impl Iterator<Item = usize> {
+        let count = self.memory.read::<i32>(self.objects + offset::OBJECT_COUNT);
+        let count = count.unwrap_or(0).max(0) as usize;
+        (0..count.div_ceil(OBJECTS_PER_CHUNK)).flat_map(move |chunk| {
+            let size = (count - chunk * OBJECTS_PER_CHUNK).min(OBJECTS_PER_CHUNK);
+            self.pointer(self.objects)
+                .and_then(|chunks| self.pointer(chunks + chunk * size_of::<usize>()))
+                .and_then(|items| self.memory.read_many::<[usize; 3]>(items, size))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|item| item[0])
+                .filter(|&object| object != 0)
+        })
+    }
+
+    /// Finds the first object with each name. The default object of a class has the name of the
+    /// class after "Default__".
+    pub fn find_objects<const N: usize>(
+        &self,
+        wanted: [Missing; N],
+    ) -> Result<[usize; N], Missing> {
+        let mut found = [0; N];
+        for object in self.objects() {
+            let name = self.memory.read::<Name>(object + offset::NAME);
+            let Some(text) = name.and_then(|name| self.name_text(name)) else {
+                continue;
+            };
+            let index = wanted
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(&text));
+            if let Some(index) = index.filter(|&index| found[index] == 0) {
+                found[index] = object;
+                if !found.contains(&0) {
+                    break;
+                }
+            }
+        }
+        match found.iter().position(|&object| object == 0) {
+            Some(index) => Err(wanted[index]),
+            None => Ok(found),
+        }
+    }
+
+    /// The object of a class that was made for the running game, not its default object.
+    pub fn find_instance(&self, class: Missing) -> Result<usize, Missing> {
+        self.objects()
+            .find(|&object| {
+                self.is_named(object + offset::NAME, class)
+                    && self
+                        .class_of(object)
+                        .is_some_and(|of| self.is_named(of + offset::NAME, class))
+            })
+            .ok_or(class)
+    }
+
+    /// The entries of a linked list.
+    fn chain(&self, first: usize, next: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(self.pointer(first), move |&at| self.pointer(at + next))
+            .take(MOST_ENTRIES)
+    }
+
+    /// The class itself and those it is based on.
+    fn family(&self, class: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(Some(class), |&class| self.pointer(class + offset::SUPER)).take(100)
+    }
+
+    /// Finds a function of an object. Its parameters must have the expected size.
+    pub fn function<P>(&self, object: usize, name: Missing) -> Result<Function<P>, Missing> {
+        let class = self.class_of(object).ok_or(name)?;
+        let address = self
+            .family(class)
+            .flat_map(|class| self.chain(class + offset::FUNCTIONS, offset::NEXT))
+            .find(|&function| self.is_named(function + offset::NAME, name))
+            .ok_or(name)?;
+        let size = self.memory.read::<u16>(address + offset::PARAMETERS_SIZE);
+        if size.map(|size| usize::from(size).next_multiple_of(align_of::<P>()))
+            != Some(size_of::<P>())
+        {
+            return Err(name);
+        }
+        Ok(Function {
+            address,
+            parameters: PhantomData,
+        })
+    }
+
+    /// Where a property is in the objects of a class.
+    pub fn property(&self, class: usize, name: Missing) -> Result<usize, Missing> {
+        self.family(class)
+            .flat_map(|class| self.chain(class + offset::PROPERTIES, offset::PROPERTY_NEXT))
+            .find(|&property| self.is_named(property + offset::PROPERTY_NAME, name))
+            .and_then(|property| self.memory.read::<i32>(property + offset::PROPERTY_OFFSET))
+            .and_then(|offset| usize::try_from(offset).ok())
+            .ok_or(name)
+    }
+
+    /// The content of a list.
+    pub fn items<T: Plain>(&self, array: Array) -> Option<Vec<T>> {
+        let count = usize::try_from(array.count).ok()?;
+        (count <= MOST_ENTRIES)
+            .then(|| self.memory.read_many(array.data, count))
+            .flatten()
+    }
+
+    /// The content of a text, which ends with a zero.
+    pub fn text(&self, text: Array) -> Option<String> {
+        let text = self.items::<u16>(text)?;
+        let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+        Some(String::from_utf16_lossy(&text[..end]))
+    }
+
+    /// Calls a function of an object. The parameters also get the results.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread of the game, with an object that exists and has this function. `P`
+    /// must be the structure of its parameters.
+    pub unsafe fn call<P>(&self, object: usize, function: Function<P>, parameters: &mut P) -> bool {
+        type ProcessEvent = unsafe extern "system" fn(usize, usize, *mut c_void);
+        let process_event = self
+            .pointer(object)
+            .and_then(|table| self.pointer(table + offset::PROCESS_EVENT))
+            .filter(|address| (self.code.0..self.code.1).contains(address));
+        let Some(process_event) = process_event else {
+            return false;
+        };
+        // SAFETY: This is the place of `ProcessEvent` in this version of the engine; the caller
+        // guarantees the rest.
+        unsafe {
+            let process_event = transmute::<usize, ProcessEvent>(process_event);
+            process_event(object, function.address, (&raw mut *parameters).cast());
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(low: u32, high: u32) -> usize {
+        low as usize | (high as usize) << 32
+    }
+
+    #[test]
+    fn recognizes_the_table_of_objects() {
+        let table = [0x5000, 0, words(2_162_688, 279_677), words(33, 5)];
+        assert!(is_object_table(&table));
+        let wrong_chunks = [0x5000, 0, words(2_162_688, 279_677), words(33, 4)];
+        assert!(!is_object_table(&wrong_chunks));
+        assert!(!is_object_table(&[0; 4]));
+        assert!(!is_object_table(&table[..3]));
+    }
+
+    #[test]
+    fn recognizes_the_table_of_names() {
+        assert!(is_name_table(&[0, words(51, 78_678), 0x7_0000]));
+        assert!(!is_name_table(&[0, words(51, 78_678), 0x7_0008]));
+        assert!(!is_name_table(&[0, words(0, 10), 0x7_0000]));
+    }
+
+    unsafe extern "system" fn double(_: usize, _: usize, parameters: *mut c_void) {
+        // SAFETY: The test below passes a number.
+        unsafe { *parameters.cast::<i32>() *= 2 };
+    }
+
+    #[test]
+    fn calls_only_code_of_the_game() {
+        let code = double as *const () as usize;
+        let table = [code; offset::PROCESS_EVENT / size_of::<usize>() + 1];
+        let object = [table.as_ptr() as usize];
+        let address = object.as_ptr() as usize;
+        let function = Function::<i32> {
+            address: 0,
+            parameters: PhantomData,
+        };
+        let mut engine = Engine {
+            memory: Memory::own(),
+            names: 0,
+            objects: 0,
+            code: (code, code + 1),
+        };
+        let mut number = 21;
+        // SAFETY: The object has the function above in its table.
+        assert!(unsafe { engine.call(address, function, &mut number) });
+        assert_eq!(number, 42);
+        engine.code = (0, 1);
+        // SAFETY: Nothing is called.
+        assert!(!unsafe { engine.call(address, function, &mut number) });
+        assert_eq!(number, 42);
+    }
+
+    #[test]
+    fn other_programs_have_no_engine() {
+        // SAFETY: No name means the program itself.
+        let base = unsafe {
+            windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null())
+        };
+        assert!(Engine::find(Memory::own(), base as usize).is_err());
+    }
+}

@@ -4,6 +4,7 @@ use std::io::{self, Write};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use std::{env, fs};
 
+use super::inventory::Game;
 use crate::app::{VERSION, game_window, run_on_main_within};
 use crate::win::Window;
 
@@ -64,6 +65,13 @@ pub fn diagnose(f: &mut dyn Write) -> io::Result<()> {
             start.elapsed().as_millis()
         )?,
         None => writeln!(f, "Main thread: no answer")?,
+    }
+    match Game::find() {
+        Ok(game) => match game.inventory() {
+            Some(inventory) => writeln!(f, "Inventory: {} stacks", inventory.stacks.len())?,
+            None => writeln!(f, "Inventory: no save loaded")?,
+        },
+        Err(missing) => writeln!(f, "Inventory: {missing} not found")?,
     }
     f.flush()
 }

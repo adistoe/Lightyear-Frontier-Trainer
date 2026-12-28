@@ -6,6 +6,15 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Language:", "Sprache:"),
     ("Reload", "Neu laden"),
     ("Reloading mod …", "Mod wird neu geladen …"),
+    ("Diagnostics", "Diagnose"),
+    (
+        "Diagnostics saved: LFTrainer-Diagnostics.txt (in the trainer folder)",
+        "Diagnose gespeichert: LFTrainer-Diagnostics.txt (im Trainer-Ordner)",
+    ),
+    (
+        "The diagnostics file cannot be written.",
+        "Die Diagnose-Datei lässt sich nicht schreiben.",
+    ),
     ("Reset all", "Alles zurücksetzen"),
     (
         "Switch off all options, so that the game runs as without the mod?\n\nWhat was already changed in the save stays as it is.",

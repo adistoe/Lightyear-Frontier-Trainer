@@ -175,7 +175,11 @@ impl<'a> Arrangement<'a> {
         let logo = self.ui.logo_width();
         self.put(controls.logo, self.s(MARGIN), y, logo, row);
         let gap = self.s(8);
-        let buttons = [(controls.reset, 150), (controls.reload, 100)];
+        let buttons = [
+            (controls.reset, 150),
+            (controls.diagnostics, 110),
+            (controls.reload, 100),
+        ];
         let (language, label) = (self.s(130), self.s(70));
         let width = buttons
             .iter()

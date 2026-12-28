@@ -55,7 +55,9 @@ impl Ui {
             Link::Busy => "The game is loading …",
             Link::Ready => "Connected to the game.",
         }));
-        self.controls.reload.enable(link != Link::NoGame);
+        for button in [self.controls.diagnostics, self.controls.reload] {
+            button.enable(link != Link::NoGame);
+        }
         self.controls.connection.invalidate();
     }
 

@@ -1,12 +1,16 @@
 //! What the buttons and lists of the window do.
 
+use std::fs::File;
+use std::io::BufWriter;
+
 use windows_sys::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE;
 
 use super::Ui;
 use super::controls::id;
 use super::dialog::Suggested;
 use super::sections::Section;
-use crate::app::request_reload;
+use crate::app::{dir, request_reload};
+use crate::game::diagnostics::diagnose;
 use crate::lang::{LANGUAGES, t};
 use crate::log;
 
@@ -25,6 +29,7 @@ impl Ui {
                 self.status(t("Reloading mod …"));
                 request_reload();
             }
+            id::DIAGNOSTICS => self.run_diagnostics(),
             id::RESET => self.reset_all(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
@@ -36,6 +41,19 @@ impl Ui {
         self.layout.open[section as usize].set(is_open);
         self.settings.set_flag(&section.key(), is_open);
         self.arrange();
+    }
+
+    fn run_diagnostics(&self) {
+        let path = dir().unwrap_or_default().join("LFTrainer-Diagnostics.txt");
+        let result = File::create(path).and_then(|file| diagnose(&mut BufWriter::new(file)));
+        if let Err(error) = &result {
+            log!("Diagnostics: {error}");
+        }
+        self.report(t(if result.is_ok() {
+            "Diagnostics saved: LFTrainer-Diagnostics.txt (in the trainer folder)"
+        } else {
+            "The diagnostics file cannot be written."
+        }));
     }
 
     /// Switches every option off, so that the game behaves as without the mod. What was already

@@ -2,6 +2,7 @@
 #![allow(non_snake_case, reason = "the name of the DLL")]
 
 pub mod app;
+mod game;
 mod lang;
 mod settings;
 pub mod ui;

@@ -3,21 +3,43 @@
 An unofficial trainer for the game **Lightyear Frontier**. It opens its own window next to the running
 game. The window is available in English and German.
 
-It shows your inventory and changes it: add items, delete them and set their amounts.
+It shows your inventory and changes it: add items, delete them and set their amounts. It also has options
+for the player, the mech and the world, such as unlimited fuel, faster movement or a frozen time of day.
 
 No files in the game folder are changed, and the trainer can be updated while the game is running. This
 is a fan project and has no connection to the developer or publisher of the game.
 
-![The trainer window with the inventory and the list of events](docs/screenshot.png)
+![The trainer window with the options, the inventory and the list of events](docs/screenshot.png)
 
 ## Use
 
 1. Put `LFTrainer.exe`, `LFTrainerCore.dll` and `LFTrainerLoader.dll` into the same folder.
 2. Start `LFTrainer.exe`, before or after the game. It connects by itself as soon as the game is running.
 
+- **Player** has the options for you on foot:
+  - A higher movement speed.
+  - Unlimited jumps: jump again in the air.
+  - Full jetpack power everywhere. The jetpack needs no fuel, but usually only has its full power at home.
+- **Mech** has the options for your mech:
+  - A higher movement speed, for walking and surfing. Wheels, treads and flight keep their speed.
+  - A higher carrying capacity. The inventory has no other limit than the weight.
+  - Unlimited fuel, thrusters and water.
+- **World** has the money and the time. When you play together, they apply to everyone, and only the host
+  can change them. For guests they are greyed out; everything else also works as a guest.
+  - Set the money.
+  - The speed of the day only changes how fast the clock of the game runs.
+  - The speed of the game changes everything, including movements and the clock.
+  - Freeze the time of day.
+- Speeds and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
+  arrow keys, or type a number and press Enter.
+- The options are saved and apply as long as the trainer runs. The game gets its own values back when you
+  switch them off or close the trainer.
 - **Inventory** shows the inventory of your mech once a save is loaded:
-  - Select an item to set its amount or to delete it.
-  - Search for an item in the last row, enter an amount and add it.
+  - Click an amount to change it. Enter or a click elsewhere accepts it, Escape cancels.
+  - The × at the end of a row or the Delete key deletes an item, and so does the amount 0.
+  - Search for an item to add it: items that you do not have are below your own, with a + instead of the
+    amount. **Show all items** lists them without a search.
+  - Click a column title to sort: ascending, descending, off. Shift+click sorts by several columns.
   - The mech can carry too much this way, which slows it down as usual.
   - Water and large items such as logs are not in the list, because the game does not keep them in the
     inventory.
@@ -26,8 +48,7 @@ is a fan project and has no connection to the developer or publisher of the game
   `LFTrainer.exe` again does the same. A new `LFTrainerLoader.dll` needs a restart of the game.
 - **Diagnostics** writes `LFTrainer-Diagnostics.txt` next to the EXE, with the version of the game and the
   engine. Add it and `LFTrainer.log` to your issue if something does not work.
-- **Reset all** switches off all options after a confirmation. There are none yet; it is there for the
-  functions that follow.
+- **Reset all** switches off all options after a confirmation.
 - When the game is closed, the trainer waits for the next start. Closing the window ends the trainer.
 - The settings are in `%APPDATA%\Lightyear Frontier Trainer`, the log `LFTrainer.log` is next to the EXE.
 
@@ -44,7 +65,7 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window without the game for the screenshot:
 
 ```powershell
-cargo run --example demo -- <existing folder> 1024 480 en
+cargo run --example demo -- <existing folder> 1024 956 en
 ```
 
 ### Tests and static analysis
@@ -61,7 +82,7 @@ cargo clippy --workspace --all-targets
 cargo fmt --all
 ```
 
-One more test looks for everything the inventory needs in the running game with a loaded save. It only reads:
+Two more tests look for everything the trainer needs in the running game with a loaded save. They only read:
 
 ```powershell
 cargo test -p trainer-core --lib running_game -- --ignored --nocapture

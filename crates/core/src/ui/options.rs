@@ -20,6 +20,26 @@ const MOST_ATTEMPTS: u32 = 5;
 pub enum Choice {
     Factor(Factor),
     Switch(Switch),
+    /// The button that repairs the mech
+    Repair,
+}
+
+impl Choice {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Factor(factor) => factor.title(),
+            Self::Switch(switch) => switch.title(),
+            Self::Repair => "Repair the mech and its tools",
+        }
+    }
+
+    fn is_host_only(self) -> bool {
+        match self {
+            Self::Factor(factor) => factor.is_host_only(),
+            Self::Switch(switch) => switch.is_host_only(),
+            Self::Repair => false,
+        }
+    }
 }
 
 /// The choices of a section in their order.
@@ -29,13 +49,18 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Factor(Factor::PlayerSpeed),
             Choice::Switch(Switch::Jumps),
             Choice::Switch(Switch::Jetpack),
+            Choice::Switch(Switch::PlayerGod),
+            Choice::Switch(Switch::Teleport),
         ],
         Section::Mech => &[
             Choice::Factor(Factor::MechSpeed),
             Choice::Factor(Factor::Capacity),
             Choice::Switch(Switch::Fuel),
             Choice::Switch(Switch::Thrusters),
+            Choice::Switch(Switch::Boost),
             Choice::Switch(Switch::Water),
+            Choice::Switch(Switch::MechGod),
+            Choice::Repair,
         ],
         Section::World => &[
             Choice::Factor(Factor::DaySpeed),
@@ -44,6 +69,11 @@ pub fn choices(section: Section) -> &'static [Choice] {
         ],
         Section::Activity | Section::Inventory => &[],
     }
+}
+
+/// Whether something in a section only works for the host.
+pub fn has_host_only(section: Section) -> bool {
+    choices(section).iter().any(|choice| choice.is_host_only())
 }
 
 pub struct OptionsView {
@@ -163,10 +193,12 @@ impl Ui {
         }
     }
 
-    /// The thrusters use up their time within a second, so they need more than the usual timer.
+    /// The thrusters use up their time within a second, so they and the forward jumps need more
+    /// than the usual timer.
     pub fn refill_thrusters(&self) {
         let is_found = self.options.mods.get().is_some();
-        if is_found && self.options.chosen.get().is_on(Switch::Thrusters) {
+        let options = self.options.chosen.get();
+        if is_found && (options.is_on(Switch::Thrusters) || options.is_on(Switch::Boost)) {
             self.apply_options();
         }
     }
@@ -210,7 +242,9 @@ impl Ui {
             controls.factor_labels[index].invalidate();
         }
         controls.money_label.invalidate();
-        controls.heads[Section::World as usize].invalidate();
+        for head in controls.heads {
+            head.invalidate();
+        }
         self.arrange();
     }
 
@@ -331,6 +365,20 @@ impl Ui {
     pub fn reset_options(&self) {
         self.change_options(Options::default());
         self.show_options();
+    }
+
+    pub fn repair_mech(&self) {
+        let is_done = self
+            .options
+            .mods
+            .get()
+            .is_some_and(|mods| mods.repair_mech());
+        log!("Repair: {is_done}");
+        self.report(t(if is_done {
+            "The mech and its tools are repaired."
+        } else {
+            "The mech cannot be repaired right now."
+        }));
     }
 
     pub fn set_money(&self) {

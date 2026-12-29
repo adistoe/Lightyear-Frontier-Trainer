@@ -257,11 +257,7 @@ impl<'a> Arrangement<'a> {
         let (row, gap, between) = (self.s(ROW), self.s(8), self.s(24));
         let (mut x, mut y) = (left, y);
         for choice in choices(section) {
-            let text = match *choice {
-                Choice::Factor(factor) => factor.title(),
-                Choice::Switch(switch) => switch.title(),
-            };
-            let text = self.ui.text_width(t(text));
+            let text = self.ui.text_width(t(choice.title()));
             let (field, near) = (self.s(76), self.s(4));
             let (stepper, box_width) = (
                 field + 2 * (row + near),
@@ -271,6 +267,7 @@ impl<'a> Arrangement<'a> {
                 + match choice {
                     Choice::Factor(_) => gap + stepper,
                     Choice::Switch(_) => box_width,
+                    Choice::Repair => 2 * self.s(12),
                 };
             if x > left && x + needed > left + width {
                 (x, y) = (left, y + row + gap);
@@ -286,6 +283,7 @@ impl<'a> Arrangement<'a> {
                     let plus = x + stepper - row;
                     self.put(controls.plus[index], plus, y, row, row);
                 }
+                Choice::Repair => self.put(controls.repair, x, y, needed, row),
                 Choice::Switch(switch) => {
                     self.put(controls.switches[switch as usize], x, y, needed, row);
                 }

@@ -20,6 +20,7 @@ mod offset {
     pub const PROPERTIES: usize = 0x50;
     // Functions
     pub const PARAMETERS_SIZE: usize = 0xB6;
+    pub const CODE: usize = 0xD8;
     // Properties
     pub const PROPERTY_NEXT: usize = 0x20;
     pub const PROPERTY_NAME: usize = 0x28;
@@ -137,6 +138,15 @@ fn is_name_table(words: &[usize]) -> bool {
         && used <= NAME_BLOCK_SIZE
         && block != 0
         && block.is_multiple_of(0x1_0000)
+}
+
+/// The place in an object that code reads first as a floating-point number:
+/// `movss xmm0, dword ptr [rcx + place]`
+fn first_float(code: &[u8]) -> Option<usize> {
+    const READ: [u8; 4] = [0xF3, 0x0F, 0x10, 0x81];
+    let at = code.windows(READ.len()).position(|part| part == READ)? + READ.len();
+    let place = code.get(at..at + 4)?.try_into().ok()?;
+    usize::try_from(i32::from_le_bytes(place)).ok()
 }
 
 /// Access to the engine. Reading works on every thread, calling only on the main thread.
@@ -317,6 +327,17 @@ impl Engine {
         })
     }
 
+    /// Where the value is that a simple function returns, for values that are not a property.
+    pub fn returned_float(&self, object: usize, name: Missing) -> Result<usize, Missing> {
+        const LENGTH: usize = 0x40;
+        let function = self.function::<f32>(object, name)?;
+        self.pointer(function.address + offset::CODE)
+            .filter(|address| (self.code.0..self.code.1).contains(address))
+            .and_then(|address| self.memory.read_many::<u8>(address, LENGTH))
+            .and_then(|code| first_float(&code))
+            .ok_or(name)
+    }
+
     /// Where a property is in the objects of a class.
     pub fn property(&self, class: usize, name: Missing) -> Result<usize, Missing> {
         self.family(class)
@@ -390,6 +411,16 @@ mod tests {
         assert!(is_name_table(&[0, words(51, 78_678), 0x7_0000]));
         assert!(!is_name_table(&[0, words(51, 78_678), 0x7_0008]));
         assert!(!is_name_table(&[0, words(0, 10), 0x7_0000]));
+    }
+
+    #[test]
+    fn finds_the_value_in_code() {
+        let code = [
+            0x4C, 0x89, 0x4A, 0x20, 0xF3, 0x0F, 0x10, 0x81, 0xEC, 0x07, 0, 0, 0xC3,
+        ];
+        assert_eq!(first_float(&code), Some(0x7EC));
+        assert_eq!(first_float(&code[..10]), None);
+        assert_eq!(first_float(&code[8..]), None);
     }
 
     unsafe extern "system" fn double(_: usize, _: usize, parameters: *mut c_void) {

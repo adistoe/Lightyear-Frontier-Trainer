@@ -17,6 +17,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_MOUSEMOVE};
 use super::commands::choice_of;
 use super::controls::{SHOW_ALL, id};
 use super::layout::HEAD;
+use super::options::has_host_only;
 use super::sections::Section;
 use super::{Ui, theme, with_ui};
 use crate::app::VERSION;
@@ -226,7 +227,7 @@ impl Ui {
         let center = (rect.left + self.s(12), i32::midpoint(rect.top, rect.bottom));
         self.draw_chevron(canvas, center, self.layout.is_open(section));
         self.paint_title(canvas, rect, t(section.title()), self.s(24));
-        if section == Section::World && self.options.is_guest() {
+        if has_host_only(section) && self.options.is_guest() {
             let _font = canvas.select(&self.theme.font);
             canvas.set_text_color(theme::MUTED);
             let format = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;

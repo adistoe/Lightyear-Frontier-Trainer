@@ -50,7 +50,26 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Carrying capacity:", "Tragegewicht:"),
     ("Unlimited fuel", "Unbegrenzter Treibstoff"),
     ("Unlimited thrusters", "Unbegrenzte Schubdüsen"),
+    ("Unlimited forward jumps", "Unbegrenzte Vorwärtssprünge"),
     ("Unlimited water", "Unbegrenztes Wasser"),
+    (
+        "Unlimited teleports home",
+        "Unbegrenzt nach Hause teleportieren",
+    ),
+    ("God mode for the player", "Gottmodus für den Spieler"),
+    ("God mode for the mech", "Gottmodus für den Mech"),
+    (
+        "Repair the mech and its tools",
+        "Mech und Werkzeuge reparieren",
+    ),
+    (
+        "The mech and its tools are repaired.",
+        "Der Mech und seine Werkzeuge sind repariert.",
+    ),
+    (
+        "The mech cannot be repaired right now.",
+        "Der Mech lässt sich gerade nicht reparieren.",
+    ),
     ("Speed of the day:", "Tempo der Tageszeit:"),
     ("Speed of the game:", "Tempo des Spiels:"),
     ("Freeze the time of day", "Tageszeit einfrieren"),

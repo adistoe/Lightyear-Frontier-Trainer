@@ -59,6 +59,7 @@ impl Ui {
             id::AMOUNT if event == EN_KILLFOCUS => self.tell_amount_left(),
             id::AMOUNT_LEFT => self.on_amount_left(),
             id::SET_MONEY => self.set_money(),
+            id::REPAIR => self.repair_mech(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
         }

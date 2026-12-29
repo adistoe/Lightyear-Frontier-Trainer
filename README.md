@@ -20,16 +20,22 @@ is a fan project and has no connection to the developer or publisher of the game
   - A higher movement speed.
   - Unlimited jumps: jump again in the air.
   - Full jetpack power everywhere. The jetpack needs no fuel, but usually only has its full power at home.
+  - God mode: you take no damage.
+  - Unlimited teleports home with the map, instead of one per day.
 - **Mech** has the options for your mech:
   - A higher movement speed, for walking and surfing. Wheels, treads and flight keep their speed.
   - A higher carrying capacity. The inventory has no other limit than the weight.
   - Unlimited fuel, thrusters and water.
-- **World** has the money and the time. When you play together, they apply to everyone, and only the host
-  can change them. For guests they are greyed out; everything else also works as a guest.
+  - Unlimited forward jumps: while the mech runs, the jump is ready again at once, without 2 seconds of run-up.
+  - God mode: the mech and its tools take no damage. What is already damaged stays so until you repair it.
+  - Repair the mech and all installed tools with one click, without a repair kit.
+- **World** has the money and the time. When you play together, they apply to everyone.
   - Set the money.
   - The speed of the day only changes how fast the clock of the game runs.
   - The speed of the game changes everything, including movements and the clock.
   - Freeze the time of day.
+- When you play together, only the host can use the god modes and change the world. For guests they are
+  greyed out; everything else also works as a guest.
 - Speeds and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you
@@ -70,7 +76,7 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window without the game for the screenshot:
 
 ```powershell
-cargo run --example demo -- <existing folder> 1024 956 en
+cargo run --example demo -- <existing folder> 1024 1028 en
 ```
 
 ### Tests and static analysis

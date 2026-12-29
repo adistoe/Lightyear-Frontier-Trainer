@@ -16,8 +16,12 @@ const ENGINE: &str = "++UE";
 
 /// The objects that the trainer uses, by the properties that lead to them from the `GameEngine`.
 /// This way the file also helps when an update of the game has changed what the trainer needs.
-const OBJECTS: [(&str, &str); 11] = [
+const OBJECTS: [(&str, &str); 12] = [
     ("Controller", "GameInstance.LocalPlayers.PlayerController"),
+    (
+        "Player state",
+        "GameInstance.LocalPlayers.PlayerController.PlayerState",
+    ),
     (
         "Player",
         "GameInstance.LocalPlayers.PlayerController.FarmerCharacter",

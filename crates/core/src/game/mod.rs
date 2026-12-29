@@ -4,3 +4,4 @@ pub mod diagnostics;
 pub mod engine;
 pub mod inventory;
 mod memory;
+pub mod options;

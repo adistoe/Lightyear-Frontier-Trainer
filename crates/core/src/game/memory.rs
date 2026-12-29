@@ -1,9 +1,9 @@
-//! Reads memory without crashing if an address is wrong.
+//! Reads and writes memory without crashing if an address is wrong.
 
 use std::mem::MaybeUninit;
 
 use windows_sys::Win32::Foundation::HANDLE;
-use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
 /// Types for which every combination of bytes is a value.
@@ -23,6 +23,8 @@ unsafe impl Plain for u32 {}
 unsafe impl Plain for i32 {}
 // SAFETY: See above.
 unsafe impl Plain for usize {}
+// SAFETY: See above.
+unsafe impl Plain for f32 {}
 // SAFETY: The parts are plain.
 unsafe impl<T: Plain, const N: usize> Plain for [T; N] {}
 
@@ -63,6 +65,24 @@ impl Memory {
         Some(values)
     }
 
+    /// Returns whether it was possible.
+    ///
+    /// # Safety
+    ///
+    /// Whatever uses this address must expect a value of this type to change now.
+    pub unsafe fn write<T: Plain>(self, address: usize, value: T) -> bool {
+        // SAFETY: Windows checks the address; the caller guarantees the rest.
+        unsafe {
+            WriteProcessMemory(
+                self.0 as HANDLE,
+                address as *const _,
+                (&raw const value).cast(),
+                size_of::<T>(),
+                std::ptr::null_mut(),
+            ) != 0
+        }
+    }
+
     /// # Safety
     ///
     /// There must be room for `count` values at `to`.
@@ -90,6 +110,20 @@ mod tests {
         let address = values.as_ptr() as usize;
         assert_eq!(Memory::own().read::<u32>(address + 4), Some(2));
         assert_eq!(Memory::own().read_many::<u32>(address, 3).unwrap(), values);
+    }
+
+    #[test]
+    fn writes_values() {
+        let mut values = [1u32, 2, 3];
+        let address = values.as_mut_ptr() as usize;
+        // SAFETY: This is the second number.
+        assert!(unsafe { Memory::own().write(address + 4, 7u32) });
+        assert_eq!(
+            Memory::own().read_many::<u32>(address, 3).unwrap(),
+            [1, 7, 3]
+        );
+        // SAFETY: Nothing uses this address.
+        assert!(!unsafe { Memory::own().write(0, 7u32) });
     }
 
     #[test]

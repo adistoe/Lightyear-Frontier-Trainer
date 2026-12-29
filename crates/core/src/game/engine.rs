@@ -58,6 +58,12 @@ pub struct Array {
 // SAFETY: It consists of numbers.
 unsafe impl Plain for Array {}
 
+impl Array {
+    pub fn is_empty(self) -> bool {
+        self.count <= 0
+    }
+}
+
 /// A function of the game with the structure of its parameters.
 pub struct Function<P> {
     address: usize,

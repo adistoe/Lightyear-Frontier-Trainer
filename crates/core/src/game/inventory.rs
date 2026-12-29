@@ -269,12 +269,26 @@ impl Game {
     }
 
     /// The controller of the player at this computer, `None` while the game is loading.
-    fn controller(&self) -> Option<usize> {
+    pub fn controller(&self) -> Option<usize> {
         let (engine, offsets) = (&self.engine, &self.offsets);
         let instance = engine.pointer(self.root + offsets.game_instance)?;
         let players = engine.memory.read::<Array>(instance + offsets.players)?;
         let player = *engine.items::<usize>(players)?.first()?;
         engine.pointer(player + offsets.controller)
+    }
+
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    /// The most that an inventory can hold, in grams.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with an existing inventory.
+    pub unsafe fn capacity(&self, inventory: usize) -> Option<i32> {
+        // SAFETY: Passed on to the caller.
+        unsafe { self.call(inventory, self.functions.most_weight, 0) }
     }
 
     fn stacks(&self, inventory: usize) -> Option<Vec<Stack>> {
@@ -541,6 +555,31 @@ pub fn compare(a: &str, b: &str) -> Ordering {
 }
 
 #[cfg(test)]
+impl Game {
+    /// Finds everything in the game that runs as another process. Only for reading.
+    pub fn find_running() -> Self {
+        use windows_sys::Win32::System::ProcessStatus::EnumProcessModules;
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
+        };
+        use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+        use windows_sys::core::w;
+
+        // SAFETY: The names are zero-terminated and the size matches. The handle is only used here.
+        let (process, base) = unsafe {
+            let window = FindWindowW(w!("UnrealWindow"), std::ptr::null());
+            let pid = trainer_common::window::window_process(window);
+            let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+            let mut base = std::ptr::null_mut();
+            let size = size_of_val(&base) as u32;
+            EnumProcessModules(process, &mut base, size, &mut 0);
+            (process, base as usize)
+        };
+        Self::find_in(Memory::of(process), base).unwrap()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -599,25 +638,8 @@ mod tests {
     #[test]
     #[ignore = "needs the running game"]
     fn finds_everything_in_the_running_game() {
-        use windows_sys::Win32::System::ProcessStatus::EnumProcessModules;
-        use windows_sys::Win32::System::Threading::{
-            OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
-        };
-        use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
-        use windows_sys::core::w;
-
-        // SAFETY: The names are zero-terminated and the size matches. The handle is only used here.
-        let (process, base) = unsafe {
-            let window = FindWindowW(w!("UnrealWindow"), std::ptr::null());
-            let pid = trainer_common::window::window_process(window);
-            let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
-            let mut base = std::ptr::null_mut();
-            let size = size_of_val(&base) as u32;
-            EnumProcessModules(process, &mut base, size, &mut 0);
-            (process, base as usize)
-        };
         let start = std::time::Instant::now();
-        let game = Game::find_in(Memory::of(process), base).unwrap();
+        let game = Game::find_running();
         println!("found after {} ms", start.elapsed().as_millis());
         let controller = game.controller().expect("no save is loaded");
         let engine = &game.engine;

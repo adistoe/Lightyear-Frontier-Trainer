@@ -14,7 +14,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_MOUSEMOVE};
 
-use super::controls::id;
+use super::commands::choice_of;
+use super::controls::{SHOW_ALL, id};
 use super::layout::HEAD;
 use super::sections::Section;
 use super::{Ui, theme, with_ui};
@@ -30,6 +31,7 @@ const LOGO: [(&str, COLORREF); 2] = [
     ("TRAINER", theme::GOLD),
 ];
 const GEAR: i32 = 26;
+const SWITCH_BOX: i32 = 18;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -186,19 +188,20 @@ impl Ui {
         } else {
             Look::Normal
         };
-        let section = (item.CtlID as u16)
-            .checked_sub(id::SECTION)
-            .and_then(|i| Section::ALL.get(usize::from(i)));
+        let number = item.CtlID as u16;
+        let section = choice_of(number, id::SECTION, &Section::ALL);
         let has_focus = item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS;
         canvas.set_transparent();
-        match section {
-            Some(&section) => {
-                self.draw_section_head(canvas, item.rcItem, section, look, has_focus);
-            }
-            None => {
-                canvas.fill(item.rcItem, self.surface(button).1);
-                self.draw_plain_button(canvas, item.rcItem, button, look, has_focus);
-            }
+        if let Some(section) = section {
+            self.draw_section_head(canvas, item.rcItem, section, look, has_focus);
+            return;
+        }
+        canvas.fill(item.rcItem, self.surface(button).1);
+        if number == id::SHOW_ALL {
+            let state = (self.inventory.shows_all.get(), SHOW_ALL);
+            self.draw_switch(canvas, item.rcItem, state, look, has_focus);
+        } else {
+            self.draw_plain_button(canvas, item.rcItem, button, look, has_focus);
         }
     }
 
@@ -233,6 +236,83 @@ impl Ui {
         canvas.smooth_lines(&points, theme::GOLD, 1.8 * scale);
     }
 
+    /// The cross to delete or clear something, in the middle of an area.
+    pub fn draw_cross(&self, canvas: Canvas, rect: RECT, color: COLORREF) {
+        let scale = self.theme.dpi as f32 / 96.0;
+        let x = i32::midpoint(rect.left, rect.right) as f32;
+        let y = i32::midpoint(rect.top, rect.bottom) as f32;
+        let reach = 5.0 * scale;
+        for side in [-reach, reach] {
+            let line = [(x - side, y - reach), (x + side, y + reach)];
+            canvas.smooth_lines(&line, color, 2.0 * scale);
+        }
+    }
+
+    /// The width of a text in the normal font.
+    pub fn text_width(&self, text: &str) -> i32 {
+        let screen = WindowCanvas::new(self.content);
+        let _font = screen.canvas.select(&self.theme.font);
+        screen.canvas.text_size(text).cx
+    }
+
+    /// From the left edge of a switch to its text.
+    pub fn switch_indent(&self) -> i32 {
+        self.s(SWITCH_BOX + 8)
+    }
+
+    /// A box with a check mark if the option is on, and its text.
+    fn draw_switch(
+        &self,
+        canvas: Canvas,
+        rect: RECT,
+        (is_on, title): (bool, &str),
+        look: Look,
+        has_focus: bool,
+    ) {
+        let is_hot = matches!(look, Look::Hot | Look::Down) || has_focus;
+        let size = self.s(SWITCH_BOX);
+        let top = i32::midpoint(rect.top, rect.bottom) - size / 2;
+        let square = RECT {
+            left: rect.left,
+            top,
+            right: rect.left + size,
+            bottom: top + size,
+        };
+        let is_off = look == Look::Off;
+        let fill = match (is_on, is_hot) {
+            _ if is_off => theme::BUTTON_OFF,
+            (true, false) => theme::BUTTON,
+            (true, true) => theme::BUTTON_HOT,
+            (false, _) => theme::FIELD,
+        };
+        let edge = if is_off {
+            theme::ROW_HOT
+        } else if is_hot || is_on {
+            theme::GOLD
+        } else {
+            theme::FRAME
+        };
+        let width = self.s(if has_focus { 2 } else { 1 });
+        canvas.cut_box(square, self.s(4), fill, Some((edge, width)));
+        if is_on {
+            let part = |x: f32, y: f32| {
+                let size = size as f32;
+                (square.left as f32 + x * size, square.top as f32 + y * size)
+            };
+            let mark = [part(0.26, 0.52), part(0.43, 0.69), part(0.75, 0.32)];
+            let color = if is_off { theme::TEXT_OFF } else { theme::GOLD };
+            canvas.smooth_lines(&mark, color, 2.0 * self.theme.dpi as f32 / 96.0);
+        }
+        let area = RECT {
+            left: rect.left + self.switch_indent(),
+            ..rect
+        };
+        let _font = canvas.select(&self.theme.font);
+        canvas.set_text_color(if is_off { theme::TEXT_OFF } else { theme::TEXT });
+        let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
+        canvas.text_in(area, t(title), format);
+    }
+
     /// Red buttons that turn orange under the mouse.
     fn draw_plain_button(
         &self,
@@ -252,6 +332,10 @@ impl Ui {
         };
         let width = self.s(if has_focus { 2 } else { 1 });
         canvas.cut_box(rect, self.s(6), fill, Some((edge, width)));
+        if button == self.controls.clear {
+            self.draw_cross(canvas, rect, text);
+            return;
+        }
         let _font = canvas.select(&self.theme.bold);
         canvas.set_text_color(text);
         let format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
@@ -287,7 +371,7 @@ pub fn on_button(message: Message) -> Option<LRESULT> {
 }
 
 /// Asks for `WM_MOUSELEAVE`.
-fn track_mouse(window: Window) {
+pub fn track_mouse(window: Window) {
     let mut track = TRACKMOUSEEVENT {
         cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
         dwFlags: TME_LEAVE,

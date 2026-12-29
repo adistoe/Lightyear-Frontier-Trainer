@@ -8,11 +8,15 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::UI::Controls::{
     CDDS_ITEMPREPAINT, CDDS_POSTPAINT, CDDS_PREPAINT, CDIS_HOT, CDRF_DODEFAULT,
     CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYPOSTPAINT, CDRF_SKIPDEFAULT, HDF_CENTER, HDF_JUSTIFYMASK,
-    HDF_RIGHT, HEADER_CONTROL_FORMAT_FLAGS, NMLVCUSTOMDRAW,
+    HDF_RIGHT, HEADER_CONTROL_FORMAT_FLAGS, NMLVCUSTOMDRAW, WM_MOUSELEAVE,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_PAINT, WM_PRINTCLIENT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    WM_ERASEBKGND, WM_MOUSEMOVE, WM_PAINT, WM_PRINTCLIENT,
+};
 
-use super::{Ui, theme, with_ui};
+use super::drawing::track_mouse;
+use super::sorting::Column;
+use super::{Ui, editing, theme, with_ui};
 use crate::win::common_controls::Message;
 use crate::win::gdi::{Canvas, paint_window, shrink};
 use crate::win::list::headings;
@@ -65,18 +69,24 @@ impl Ui {
             bottom: line.bottom - self.s(2),
             ..whole
         };
-        let color = if table.is_selected(row) {
-            theme::ROW_SELECTED
-        } else if is_hot {
-            theme::ROW_HOT
-        } else {
-            theme::ROW
+        let is_inventory = table.0 == self.controls.inventory.0;
+        let item = self.inventory.row(row).filter(|_| is_inventory);
+        let is_missing = item.as_ref().is_some_and(|item| !item.is_owned());
+        let color = match (is_missing, is_hot) {
+            _ if table.is_selected(row) => theme::ROW_SELECTED,
+            (true, true) => theme::ROW_MISSING_HOT,
+            (true, false) => theme::ROW_MISSING,
+            (false, true) => theme::ROW_HOT,
+            (false, false) => theme::ROW,
         };
         canvas.fill(whole, &self.theme.card);
         canvas.fill_color(bar, color);
         let _font = canvas.select(&self.theme.font);
         canvas.set_transparent();
-        canvas.set_text_color(theme::TEXT);
+        if let Some(item) = &item {
+            let is_edited = self.inventory.editing.is_open_for(item.key);
+            self.paint_field(canvas, self.amount_box(row), is_edited);
+        }
         for (index, heading) in headings(table.header()).enumerate() {
             let cell = RECT {
                 left: line.left + heading.rect.left,
@@ -86,8 +96,31 @@ impl Ui {
             if cell.right <= cell.left {
                 continue;
             }
+            if item.is_some() && index == editing::DELETE {
+                if !is_missing {
+                    self.draw_cross(canvas, cell, theme::GOLD);
+                }
+                continue;
+            }
+            canvas.set_text_color(match index {
+                editing::AMOUNT if is_missing => theme::GOLD,
+                _ if is_missing => theme::MUTED,
+                _ => theme::TEXT,
+            });
             let area = shrink(cell, self.s(8), 0);
             canvas.text_in(area, &table.cell(row, index), text_format(heading.format));
+        }
+    }
+
+    /// Whether a click on the titles sorts the table.
+    fn is_sortable(&self, header: Window) -> bool {
+        header == self.controls.inventory.header()
+    }
+
+    fn set_hot_title(&self, header: Window, title: Option<usize>) {
+        if self.is_sortable(header) && self.hot_title.replace(title) != title {
+            header.invalidate();
+            track_mouse(header);
         }
     }
 
@@ -95,8 +128,12 @@ impl Ui {
         canvas.fill(header.client_rect(), &self.theme.card);
         let _font = canvas.select(&self.theme.font);
         canvas.set_transparent();
-        canvas.set_text_color(theme::GOLD);
-        for heading in headings(header) {
+        for (index, heading) in headings(header).enumerate() {
+            let is_hot = self.is_sortable(header) && self.hot_title.get() == Some(index);
+            if is_hot {
+                canvas.fill_color(heading.rect, theme::CARD_HOT);
+            }
+            canvas.set_text_color(if is_hot { theme::TEXT } else { theme::GOLD });
             let area = shrink(heading.rect, self.s(8), 0);
             canvas.text_in(area, &heading.text, text_format(heading.format));
         }
@@ -107,6 +144,18 @@ impl Ui {
 pub fn on_table_head(message: Message) -> Option<LRESULT> {
     let header = message.window;
     match message.id {
+        WM_MOUSEMOVE => {
+            let x = i32::from(message.lparam as u16 as i16);
+            let title = headings(header)
+                .take(Column::ALL.len())
+                .position(|heading| (heading.rect.left..heading.rect.right).contains(&x));
+            with_ui(|ui| ui.set_hot_title(header, title));
+            None
+        }
+        WM_MOUSELEAVE => {
+            with_ui(|ui| ui.set_hot_title(header, None));
+            None
+        }
         WM_ERASEBKGND => Some(1),
         WM_PRINTCLIENT => {
             with_ui(|ui| ui.paint_table_head(header, Canvas(message.wparam as HDC)));

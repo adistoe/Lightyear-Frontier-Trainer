@@ -15,10 +15,11 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, DestroyWindow, GWLP_USERDATA, GetClientRect, GetDlgCtrlID,
     GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, IsIconic, IsWindowVisible, IsZoomed, KillTimer, MoveWindow, PostMessageW,
-    SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SW_ERASE, SW_HIDE, SW_INVALIDATE, SW_SCROLLCHILDREN, SW_SHOW, ScrollWindowEx, SendMessageW,
-    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowTextW, ShowWindow, WM_SETFONT,
+    GetWindowTextW, HWND_TOP, IsIconic, IsWindowVisible, IsZoomed, KillTimer, MoveWindow,
+    PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE, SW_SCROLLCHILDREN, SW_SHOW,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, ScrollWindowEx, SendMessageW, SetForegroundWindow,
+    SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_SETFONT,
     WM_SETREDRAW,
 };
 
@@ -156,6 +157,13 @@ impl Window {
     pub fn move_to(self, x: i32, y: i32, width: i32, height: i32) {
         // SAFETY: Works with any handle.
         unsafe { MoveWindow(self.0, x, y, width, height, 1) };
+    }
+
+    /// Puts a control in front of the others.
+    pub fn raise(self) {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        // SAFETY: Works with any handle.
+        unsafe { SetWindowPos(self.0, HWND_TOP, 0, 0, 0, 0, flags) };
     }
 
     /// Draws the window again soon.

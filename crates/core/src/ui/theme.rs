@@ -22,6 +22,9 @@ pub const BRAND: COLORREF = rgb(240, 52, 32);
 /// The rows of a table
 pub const ROW: COLORREF = rgb(76, 8, 38);
 pub const ROW_HOT: COLORREF = rgb(112, 12, 40);
+/// Rows of items that the player does not have
+pub const ROW_MISSING: COLORREF = rgb(34, 39, 88);
+pub const ROW_MISSING_HOT: COLORREF = rgb(52, 58, 122);
 pub const ROW_SELECTED: COLORREF = rgb(196, 78, 16);
 pub const TEXT: COLORREF = rgb(255, 240, 214);
 pub const MUTED: COLORREF = rgb(196, 176, 168);

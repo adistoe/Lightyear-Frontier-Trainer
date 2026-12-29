@@ -47,10 +47,16 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Load a save to see your inventory.",
         "Lade einen Spielstand, um dein Inventar zu sehen.",
     ),
-    ("Set amount", "Menge setzen"),
-    ("Delete", "Löschen"),
     ("Search item", "Gegenstand suchen"),
-    ("Add item", "Hinzufügen"),
+    ("Show all items", "Alle Gegenstände zeigen"),
+    (
+        "Click an amount to change it. To add an item, search for it.",
+        "Klick auf eine Menge ändert sie. Neues findest du mit der Suche.",
+    ),
+    (
+        "Shift+click a title to sort by several columns",
+        "Umschalt+Klick auf Titel: nach mehreren Spalten sortieren",
+    ),
     ("Enter an amount.", "Gib eine Menge ein."),
     ("Delete item", "Gegenstand löschen"),
     (

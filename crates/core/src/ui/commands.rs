@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::BufWriter;
 
-use windows_sys::Win32::UI::WindowsAndMessaging::{CBN_SELCHANGE, EN_CHANGE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{CBN_SELCHANGE, EN_CHANGE, EN_KILLFOCUS};
 
 use super::Ui;
 use super::controls::id;
@@ -14,13 +14,16 @@ use crate::game::diagnostics::diagnose;
 use crate::lang::{LANGUAGES, t};
 use crate::log;
 
+/// What belongs to a control, if its number is one of those from `first` on.
+pub fn choice_of<T: Copy>(id: u16, first: u16, all: &[T]) -> Option<T> {
+    let index = id.checked_sub(first)?;
+    all.get(usize::from(index)).copied()
+}
+
 impl Ui {
     /// `event` is the notification code of the control.
     pub fn on_command(&self, id: u16, event: u32) {
-        let section = id
-            .checked_sub(id::SECTION)
-            .and_then(|index| Section::ALL.get(usize::from(index)));
-        if let Some(&section) = section {
+        if let Some(section) = choice_of(id, id::SECTION, &Section::ALL) {
             self.toggle_section(section);
             return;
         }
@@ -32,10 +35,12 @@ impl Ui {
             id::DIAGNOSTICS => self.run_diagnostics(),
             id::RESET => self.reset_all(),
             id::ENTER => self.on_enter(),
-            id::SEARCH if event == EN_CHANGE => self.show_items(),
-            id::SET_COUNT => self.set_count(),
-            id::DELETE => self.delete_item(),
-            id::ADD => self.add_item(),
+            id::SEARCH if event == EN_CHANGE => self.on_search(),
+            id::CLEAR => self.clear_search(),
+            id::ESCAPE => self.on_escape(),
+            id::SHOW_ALL => self.toggle_all_items(),
+            id::AMOUNT if event == EN_KILLFOCUS => self.tell_amount_left(),
+            id::AMOUNT_LEFT => self.on_amount_left(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
         }

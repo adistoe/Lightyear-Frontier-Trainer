@@ -9,17 +9,19 @@ use windows_sys::Win32::System::SystemServices::{
     SS_ENDELLIPSIS, SS_NOPREFIX, SS_OWNERDRAW, SS_RIGHT,
 };
 use windows_sys::Win32::UI::Controls::{
-    EM_SETLIMITTEXT, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
-    LVS_EX_INFOTIP, LVS_EX_LABELTIP, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS,
-    LVS_SINGLESEL, WC_COMBOBOXW, WC_LISTVIEWW,
+    EM_SETLIMITTEXT, LVCFMT_CENTER, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_DOUBLEBUFFER,
+    LVS_EX_FULLROWSELECT, LVS_EX_INFOTIP, LVS_EX_LABELTIP, LVS_NOSORTHEADER, LVS_REPORT,
+    LVS_SHOWSELALWAYS, LVS_SINGLESEL, WC_COMBOBOXW, WC_LISTVIEWW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_OWNERDRAW, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CBS_OWNERDRAWFIXED, CreateWindowExW,
-    ES_AUTOHSCROLL, ES_NUMBER, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    ES_AUTOHSCROLL, ES_NUMBER, ES_RIGHT, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE,
+    WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
 use super::drawing::on_button;
+use super::editing::{on_amount, on_inventory};
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::rows::on_table_head;
 use super::sections::Section;
@@ -29,6 +31,9 @@ use crate::win::{Combo, List, Window};
 
 /// Enough for the most that the game allows
 const COUNT_DIGITS: usize = 6;
+pub const SHOW_ALL: &str = "Show all items";
+pub const SORT_HINT: &str = "Shift+click a title to sort by several columns";
+const INVENTORY_HINT: &str = "Click an amount to change it. To add an item, search for it.";
 
 /// The numbers of the controls that send commands.
 pub mod id {
@@ -39,15 +44,17 @@ pub mod id {
     pub const DIAGNOSTICS: u16 = 103;
     pub const RESET: u16 = 104;
     pub const INVENTORY: u16 = 110;
-    pub const COUNT: u16 = 111;
-    pub const SET_COUNT: u16 = 112;
-    pub const DELETE: u16 = 113;
+    /// The field for the amount in a row
+    pub const AMOUNT: u16 = 111;
+    /// Not a control: tells that this field has lost the focus
+    pub const AMOUNT_LEFT: u16 = 112;
+    pub const SHOW_ALL: u16 = 113;
     pub const SEARCH: u16 = 114;
-    pub const ITEMS: u16 = 115;
-    pub const ADD_COUNT: u16 = 116;
-    pub const ADD: u16 = 117;
+    pub const CLEAR: u16 = 118;
     /// The Enter key (`IDOK`)
     pub const ENTER: u16 = 1;
+    /// The Escape key (`IDCANCEL`)
+    pub const ESCAPE: u16 = 2;
     /// The first of the title rows
     pub const SECTION: u16 = 250;
 }
@@ -78,16 +85,16 @@ pub struct Controls {
     /// The title rows of the sections
     pub heads: [Window; Section::COUNT],
     pub inventory: List,
-    /// The new amount of the selected item
-    pub count: Window,
-    pub set_count: Window,
-    pub delete: Window,
+    /// Lies on the amount of a row while it is changed
+    pub amount: Window,
+    /// How to change the inventory
+    pub inventory_hint: Window,
     pub weight: Window,
-    /// Limits the list of items that can be added
+    /// Limits the table, and also finds items that can be added
     pub search: Window,
-    pub items: Combo,
-    pub add_count: Window,
-    pub add: Window,
+    pub clear: Window,
+    pub show_all: Window,
+    pub sort_hint: Window,
     /// What has happened, the latest first
     pub log: List,
     pub status: Window,
@@ -170,7 +177,11 @@ impl Builder<'_> {
 
     /// A button whose text is not translated.
     fn plain_button(&mut self, text: &str, id: u16) -> Window {
-        let button = self.control(w!("BUTTON"), text, BS_OWNERDRAW as u32 | WS_TABSTOP, id);
+        self.owner_drawn(text, WS_TABSTOP, id)
+    }
+
+    fn owner_drawn(&mut self, text: &str, style: u32, id: u16) -> Window {
+        let button = self.control(w!("BUTTON"), text, BS_OWNERDRAW as u32 | style, id);
         subclass(button, on_button);
         button
     }
@@ -215,10 +226,21 @@ impl Builder<'_> {
         field
     }
 
+    /// Hidden until an amount is changed. Its frame is part of the row.
+    fn amount_field(&mut self) -> Window {
+        let style = (ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL) as u32;
+        let field = self.control(w!("EDIT"), "", style, id::AMOUNT);
+        field.send_number(EM_SETLIMITTEXT, COUNT_DIGITS, 0);
+        field.set_visible(false);
+        subclass(field, on_amount);
+        field
+    }
+
     fn inventory(&mut self) -> List {
-        let style = LVS_SINGLESEL | LVS_NOSORTHEADER | LVS_SHOWSELALWAYS;
+        let style = LVS_SINGLESEL | LVS_SHOWSELALWAYS;
         let table = self.table(style, LVS_EX_LABELTIP, id::INVENTORY);
-        for (index, format) in [LVCFMT_LEFT, LVCFMT_RIGHT, LVCFMT_RIGHT]
+        subclass(*table, on_inventory);
+        for (index, format) in [LVCFMT_LEFT, LVCFMT_RIGHT, LVCFMT_RIGHT, LVCFMT_CENTER]
             .into_iter()
             .enumerate()
         {
@@ -265,20 +287,16 @@ impl Controls {
         });
         let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
         b.section = Some(Section::Inventory);
+        let search = b.field("", 0, 50, id::SEARCH);
+        let clear = b.plain_button("×", id::CLEAR);
+        clear.enable(false);
+        let show_all = b.button(SHOW_ALL, id::SHOW_ALL);
+        let sort_hint = b.hint(SORT_HINT, SS_RIGHT);
         let inventory = b.inventory();
-        let number = ES_NUMBER as u32;
-        let count = b.field("", number, COUNT_DIGITS, id::COUNT);
-        let set_count = b.button("Set amount", id::SET_COUNT);
-        let delete = b.button("Delete", id::DELETE);
+        let amount = b.amount_field();
+        let inventory_hint = b.hint(INVENTORY_HINT, SS_ENDELLIPSIS);
         let weight = b.text("", SS_RIGHT | SS_ENDELLIPSIS);
         b.groups.muted.insert(weight);
-        let search = b.field("", 0, 50, id::SEARCH);
-        let items = b.combo(id::ITEMS);
-        if let Some(list) = items.open_part() {
-            use_dark_look(list, DarkLook::Explorer);
-        }
-        let add_count = b.field("1", number, COUNT_DIGITS, id::ADD_COUNT);
-        let add = b.button("Add item", id::ADD);
         let log = b.log();
         b.parent = bar;
         let status = b.text("", SS_ENDELLIPSIS);
@@ -291,14 +309,13 @@ impl Controls {
             reload,
             heads,
             inventory,
-            count,
-            set_count,
-            delete,
+            amount,
+            inventory_hint,
             weight,
             search,
-            items,
-            add_count,
-            add,
+            clear,
+            show_all,
+            sort_hint,
             log,
             status,
             groups: b.groups,

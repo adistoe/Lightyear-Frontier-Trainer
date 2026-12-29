@@ -5,6 +5,7 @@ mod connection;
 pub(crate) mod controls;
 mod dialog;
 mod drawing;
+mod editing;
 mod fields;
 mod inventory;
 mod language;
@@ -12,6 +13,7 @@ pub(crate) mod layout;
 mod panel;
 mod rows;
 mod sections;
+mod sorting;
 pub(crate) mod state;
 mod status;
 pub(crate) mod theme;
@@ -63,6 +65,8 @@ pub struct Ui {
     pub controls: Controls,
     /// The button under the mouse
     pub hot: Cell<Option<Window>>,
+    /// The column title of the inventory under the mouse
+    pub hot_title: Cell<Option<usize>>,
     pub dialog: Dialog,
     pub layout: Layout,
     /// The window was not filled yet

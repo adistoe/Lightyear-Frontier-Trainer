@@ -26,8 +26,10 @@ use windows_sys::Win32::System::Threading::{
     EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Controls::{
-    DRAWITEMSTRUCT, LVN_ITEMCHANGED, NM_CUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW, ODT_COMBOBOX,
+    DRAWITEMSTRUCT, LVN_BEGINSCROLL, LVN_COLUMNCLICK, LVN_KEYDOWN, NM_CLICK, NM_CUSTOMDRAW,
+    NM_DBLCLK, NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVCUSTOMDRAW, NMLVKEYDOWN, ODT_COMBOBOX,
 };
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, HWND_TOP,
     IDC_ARROW, IsDialogMessageW, LoadCursorW, MINMAXINFO, MSG, PostMessageW, PostQuitMessage,
@@ -318,11 +320,12 @@ impl Ui {
             bar,
             controls,
             hot: Cell::new(None),
+            hot_title: Cell::new(None),
             dialog: Default::default(),
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
             connection: Connection::default(),
-            inventory: InventoryView::default(),
+            inventory: InventoryView::load(&settings),
             events: State::default(),
             settings,
             theme,
@@ -449,14 +452,37 @@ impl Ui {
         let table = tables
             .into_iter()
             .find(|table| table.0.0 == header.hwndFrom)?;
+        let is_inventory = table.0 == self.controls.inventory.0;
         match header.code {
             NM_CUSTOMDRAW => {
                 // SAFETY: Tables send this structure when they are drawn.
                 Some(self.draw_table(table, unsafe { &*(lparam as *const NMLVCUSTOMDRAW) }))
             }
-            LVN_ITEMCHANGED if table.0 == self.controls.inventory.0 => {
+            NM_CLICK if is_inventory => {
                 // SAFETY: Tables send this structure with the message.
-                self.on_inventory_change(unsafe { &*(lparam as *const NMLISTVIEW) });
+                self.on_inventory_click(unsafe { &*(lparam as *const NMITEMACTIVATE) });
+                Some(0)
+            }
+            NM_DBLCLK if is_inventory => {
+                // SAFETY: Tables send this structure with the message.
+                self.on_inventory_double_click(unsafe { &*(lparam as *const NMITEMACTIVATE) });
+                Some(0)
+            }
+            LVN_KEYDOWN if is_inventory => {
+                // SAFETY: Tables send this structure with the message.
+                self.on_inventory_key(unsafe { &*(lparam as *const NMLVKEYDOWN) }.wVKey);
+                Some(0)
+            }
+            LVN_BEGINSCROLL if is_inventory => {
+                self.on_table_scroll();
+                Some(0)
+            }
+            LVN_COLUMNCLICK if is_inventory => {
+                // SAFETY: Tables send this structure with the message.
+                let click = unsafe { &*(lparam as *const NMLISTVIEW) };
+                // SAFETY: Has no requirements.
+                let is_shift_down = unsafe { GetKeyState(VK_SHIFT.into()) < 0 };
+                self.sort_inventory(click.iSubItem as usize, is_shift_down);
                 Some(0)
             }
             _ => None,

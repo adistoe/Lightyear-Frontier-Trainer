@@ -2,63 +2,99 @@
 
 use std::cell::Cell;
 
-use windows_sys::Win32::UI::Controls::{LVIS_SELECTED, NMLISTVIEW};
-
 use super::Ui;
-use super::dialog::Suggested;
+use super::editing::Editing;
+use super::sorting::{Column, Sorting};
 use super::state::State;
 use crate::game::engine::Name;
-use crate::game::inventory::{Game, Inventory, Item, Outcome, Stack, StackKey, compare};
+use crate::game::inventory::{Game, Inventory, Item, Outcome, Stack, StackKey};
 use crate::lang::{t, tf};
 use crate::log;
+use crate::settings::Settings;
 
 /// How often the trainer looks for the inventory in the game before it gives up
 const MOST_ATTEMPTS: u32 = 5;
+const SHOW_ALL: &str = "ShowAllItems";
 
-/// A row of the table.
+/// A row of the table. An item that can be added has the amount 0.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
-    key: StackKey,
-    text: String,
-    count: i32,
-    grams: i64,
+    pub key: StackKey,
+    pub text: String,
+    pub count: i32,
+    pub grams: i64,
 }
 
-#[derive(Default)]
+impl Row {
+    pub fn is_owned(&self) -> bool {
+        self.count > 0
+    }
+}
+
 pub struct InventoryView {
     game: Cell<Option<Game>>,
     attempts: Cell<u32>,
     /// All items that can be added
     items: State<Vec<Item>>,
+    /// The rows that fit the search
     rows: State<Vec<Row>>,
+    pub sorting: State<Sorting>,
     /// `None` until a save is loaded
     inventory: State<Option<Inventory>>,
-    /// The table changes, but the player has not selected anything
-    is_filling: Cell<bool>,
+    /// The table shows all items, not only those in the inventory
+    pub shows_all: Cell<bool>,
+    pub editing: Editing,
+}
+
+impl InventoryView {
+    pub fn load(settings: &Settings) -> Self {
+        Self {
+            game: Cell::default(),
+            attempts: Cell::default(),
+            items: State::default(),
+            rows: State::default(),
+            sorting: State::new(Sorting::load(settings)),
+            inventory: State::default(),
+            shows_all: Cell::new(settings.flag(SHOW_ALL, false)),
+            editing: Editing::default(),
+        }
+    }
+
+    pub fn game(&self) -> Option<Game> {
+        self.game.get()
+    }
+
+    pub fn row(&self, index: usize) -> Option<Row> {
+        self.rows.with(|rows| rows.get(index).cloned())
+    }
+
+    pub fn find_row(&self, key: StackKey) -> Option<(usize, Row)> {
+        self.rows.with(|rows| {
+            let index = rows.iter().position(|row| row.key == key)?;
+            Some((index, rows[index].clone()))
+        })
+    }
 }
 
 /// The amount in a field, `None` if there is no number.
-fn parse_count(text: &str) -> Option<i32> {
+pub fn parse_count(text: &str) -> Option<i32> {
     text.trim().parse().ok().filter(|&count| count >= 0)
 }
 
-/// The items whose texts contain all words, by their index.
-fn search(items: &[Item], words: &str) -> Vec<usize> {
-    let words = words.to_lowercase();
-    let is_match = |item: &Item| {
-        let text = item.text.to_lowercase();
-        words.split_whitespace().all(|word| text.contains(word))
-    };
-    (0..items.len())
-        .filter(|&index| is_match(&items[index]))
-        .collect()
+/// Whether a text contains all words.
+fn is_match(text: &str, words: &str) -> bool {
+    let text = text.to_lowercase();
+    words
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| text.contains(word))
 }
 
 fn kilograms(grams: i64) -> String {
     format!("{:.1} kg", grams as f64 / 1000.0)
 }
 
-/// The rows for the stacks, sorted by their texts.
+/// The rows for the stacks.
 fn make_rows(stacks: &[Stack], items: &[Item], name_of: impl Fn(Name) -> String) -> Vec<Row> {
     let row = |stack: &Stack| {
         let item = items.iter().find(|item| item.name == stack.key.name);
@@ -69,9 +105,19 @@ fn make_rows(stacks: &[Stack], items: &[Item], name_of: impl Fn(Name) -> String)
             grams: item.map_or(0, |item| i64::from(item.grams) * i64::from(stack.count)),
         }
     };
-    let mut rows: Vec<Row> = stacks.iter().map(row).collect();
-    rows.sort_by(|a, b| compare(&a.text, &b.text));
-    rows
+    stacks.iter().map(row).collect()
+}
+
+/// Rows for the items that are not in the inventory.
+fn missing_rows(stacks: &[Stack], items: &[Item]) -> Vec<Row> {
+    let is_missing = |item: &&Item| stacks.iter().all(|stack| stack.key.name != item.name);
+    let row = |item: &Item| Row {
+        key: StackKey::new(item.name),
+        text: item.text.clone(),
+        count: 0,
+        grams: 0,
+    };
+    items.iter().filter(is_missing).map(row).collect()
 }
 
 /// An inventory for the picture of the window.
@@ -155,28 +201,64 @@ impl Ui {
     fn set_items(&self, items: Vec<Item>) {
         if *self.inventory.items.get() != items {
             self.inventory.items.set(items);
-            self.show_items();
         }
     }
 
-    /// Fills the list of items with those that match the search.
-    pub fn show_items(&self) {
-        let items = self.inventory.items.get();
-        let combo = self.controls.items;
-        let found = search(&items, &self.controls.search.text());
-        combo.0.set_redraw(false);
-        combo.clear();
-        for index in found {
-            combo.add(&items[index].text, index);
+    /// Limits the table to the items that match, also those that can be added.
+    pub fn on_search(&self) {
+        self.controls
+            .clear
+            .enable(!self.controls.search.text().is_empty());
+        self.show_table();
+    }
+
+    pub fn toggle_all_items(&self) {
+        let shows_all = &self.inventory.shows_all;
+        shows_all.set(!shows_all.get());
+        self.settings.set_flag(SHOW_ALL, shows_all.get());
+        self.controls.show_all.invalidate();
+        self.show_table();
+    }
+
+    pub fn clear_search(&self) {
+        self.controls.search.focus();
+        self.controls.search.set_text("");
+    }
+
+    /// A click on a column title; `more` adds the column to those that sort already.
+    pub fn sort_inventory(&self, column: usize, more: bool) {
+        let Some(&column) = Column::ALL.get(column) else {
+            return;
+        };
+        let sorting = &self.inventory.sorting;
+        sorting.update(|sorting| sorting.click(column, more));
+        sorting.with(|sorting| sorting.store(&self.settings));
+        self.show_inventory_titles();
+        self.show_table();
+    }
+
+    pub fn show_inventory_titles(&self) {
+        let sorting = self.inventory.sorting.get();
+        for (index, column) in Column::ALL.into_iter().enumerate() {
+            let title = format!("{}{}", sorting.mark(column), t(column.title()));
+            self.controls.inventory.set_column_title(index, &title);
         }
-        combo.select(0);
-        combo.0.set_redraw(true);
-        combo.0.invalidate();
-        self.update_inventory_buttons();
     }
 
     fn show_inventory(&self, inventory: Option<Inventory>) {
+        self.inventory.inventory.set(inventory);
+        self.show_table();
+        self.show_weight();
+    }
+
+    /// Shows the inventory with the current search and order.
+    fn show_table(&self) {
         let view = &self.inventory;
+        // The rows stay where they are while the player types.
+        if view.editing.is_open() {
+            return;
+        }
+        let inventory = view.inventory.get();
         let items = view.items.get();
         let name_of = |name| match view.game.get() {
             Some(game) => game.engine_name(name),
@@ -184,26 +266,37 @@ impl Ui {
         };
         let stacks = inventory
             .as_ref()
+            .as_ref()
             .map_or(&[][..], |inventory| &inventory.stacks);
-        let rows = make_rows(stacks, &items, name_of);
-        view.inventory.set(inventory);
+        let mut rows = make_rows(stacks, &items, name_of);
+        let words = self.controls.search.text();
+        let is_loaded = inventory.is_some();
+        if is_loaded && (view.shows_all.get() || !words.trim().is_empty()) {
+            rows.extend(missing_rows(stacks, &items));
+        }
+        rows.retain(|row| is_match(&row.text, &words));
+        view.sorting.with(|sorting| sorting.sort(&mut rows));
         if *view.rows.get() != rows {
             self.show_rows(rows);
         }
-        self.show_weight();
-        self.update_inventory_buttons();
     }
 
     /// Replaces the rows of the table; the selected item stays selected.
     fn show_rows(&self, rows: Vec<Row>) {
         let (view, table) = (&self.inventory, self.controls.inventory);
         let selected = self.selected_stack().map(|row| row.key);
-        view.is_filling.set(true);
+        table.set_redraw(false);
         table.resize(rows.len());
         for (index, row) in rows.iter().enumerate() {
             table.set_cell(index, 0, &row.text);
-            table.set_cell(index, 1, &row.count.to_string());
-            table.set_cell(index, 2, &kilograms(row.grams));
+            let cells = if row.is_owned() {
+                [row.count.to_string(), kilograms(row.grams), "×".to_owned()]
+            } else {
+                ["+".to_owned(), String::new(), String::new()]
+            };
+            for (column, text) in cells.iter().enumerate() {
+                table.set_cell(index, column + 1, text);
+            }
         }
         let index = rows.iter().position(|row| Some(row.key) == selected);
         view.rows.set(rows);
@@ -213,7 +306,8 @@ impl Ui {
                 table.focus_row(index);
             }
         }
-        view.is_filling.set(false);
+        table.set_redraw(true);
+        table.invalidate();
     }
 
     /// The weight, or why there is no inventory.
@@ -236,95 +330,13 @@ impl Ui {
         self.inventory.rows.with(|rows| rows.get(index).cloned())
     }
 
-    fn chosen_item(&self) -> Option<Item> {
-        let index = self.controls.items.selected_data()?;
-        self.inventory.items.with(|items| items.get(index).cloned())
-    }
-
-    fn update_inventory_buttons(&self) {
-        let controls = &self.controls;
-        let is_loaded = self.inventory.inventory.with(Option::is_some);
-        let is_selected = is_loaded && self.selected_stack().is_some();
-        for control in [controls.count, controls.set_count, controls.delete] {
-            control.enable(is_selected);
-        }
-        controls
-            .add
-            .enable(is_loaded && controls.items.selected().is_some());
-    }
-
-    /// Shows the amount of the item that the player has selected.
-    pub fn on_inventory_change(&self, change: &NMLISTVIEW) {
-        let was_selected = change.uOldState & LVIS_SELECTED != 0;
-        let is_selected = change.uNewState & LVIS_SELECTED != 0;
-        if self.inventory.is_filling.get() || was_selected == is_selected {
-            return;
-        }
-        let count = self.selected_stack().map(|row| row.count.to_string());
-        self.controls.count.set_text(&count.unwrap_or_default());
-        self.update_inventory_buttons();
-    }
-
-    /// The Enter key in one of the fields.
-    pub fn on_enter(&self) {
-        if self.controls.count.has_focus() {
-            self.set_count();
-        } else if self.controls.search.has_focus() || self.controls.add_count.has_focus() {
-            self.add_item();
-        }
-    }
-
-    pub fn set_count(&self) {
-        let (Some(row), Some(game)) = (self.selected_stack(), self.inventory.game.get()) else {
-            return;
-        };
-        let Some(count) = parse_count(&self.controls.count.text()) else {
-            self.status(t("Enter an amount."));
-            return;
-        };
-        if count == 0 {
-            self.delete_item();
-            return;
-        }
-        let item = self.item(row.key.name);
-        let count = item.map_or(count, |item| count.min(item.most()));
-        self.finish_change(&row.text, game.set_count(row.key, count));
-        self.controls.count.set_text(&count.to_string());
-    }
-
-    pub fn delete_item(&self) {
-        let (Some(row), Some(game)) = (self.selected_stack(), self.inventory.game.get()) else {
-            return;
-        };
-        let question = tf(
-            "Delete {0} x {1} from the inventory? This cannot be undone.",
-            &[&row.count, &row.text],
-        );
-        if self.ask(t("Delete item"), &question, Suggested::Yes) {
-            self.finish_change(&row.text, game.set_count(row.key, 0));
-        }
-    }
-
-    pub fn add_item(&self) {
-        let (Some(item), Some(game)) = (self.chosen_item(), self.inventory.game.get()) else {
-            return;
-        };
-        match parse_count(&self.controls.add_count.text()) {
-            Some(count) if count > 0 => {
-                let outcome = game.add(StackKey::new(item.name), count, item.most());
-                self.finish_change(&item.text, outcome);
-            }
-            _ => self.status(t("Enter an amount.")),
-        }
-    }
-
-    fn item(&self, name: Name) -> Option<Item> {
+    pub fn item(&self, name: Name) -> Option<Item> {
         let items = self.inventory.items.get();
         items.iter().find(|item| item.name == name).cloned()
     }
 
     /// Tells the player how a change went.
-    fn finish_change(&self, text: &str, outcome: Outcome) {
+    pub fn finish_change(&self, text: &str, outcome: Outcome) {
         log!("{text}: {outcome:?}");
         self.report(&match outcome {
             Outcome::Done(0) => tf("{0} deleted.", &[&text]),
@@ -354,11 +366,24 @@ mod tests {
 
     #[test]
     fn searches_all_words() {
-        let (items, _) = sample();
-        assert_eq!(search(&items, "").len(), items.len());
-        assert_eq!(search(&items, "WHEAT"), [4]);
-        assert_eq!(search(&items, "kit basic"), [0]);
-        assert!(search(&items, "wheat wood").is_empty());
+        assert!(is_match("Basic Repair Kit", ""));
+        assert!(is_match("Basic Repair Kit", "KIT basic"));
+        assert!(!is_match("Basic Repair Kit", "kit wood"));
+    }
+
+    #[test]
+    fn missing_items_come_last() {
+        let (items, inventory) = sample();
+        let mut rows = make_rows(&inventory.stacks, &items, |_| String::new());
+        rows.extend(missing_rows(&inventory.stacks, &items));
+        assert_eq!(rows.len(), items.len());
+        let mut sorting = Sorting::default();
+        for _ in 0..2 {
+            sorting.click(Column::Amount, false);
+            sorting.sort(&mut rows);
+            assert_eq!(rows[5].text, "Wood");
+            assert!(!rows[5].is_owned());
+        }
     }
 
     #[test]
@@ -371,10 +396,19 @@ mod tests {
         let mut stacks = inventory.stacks;
         stacks.reverse();
         stacks.push(unknown);
-        let rows = make_rows(&stacks, &items, |_| "Amber".to_owned());
+        let mut rows = make_rows(&stacks, &items, |_| "Amber".to_owned());
+        Sorting::default().sort(&mut rows);
         assert_eq!(rows[0].text, "Amber");
         assert_eq!(rows[1].text, "Basic Repair Kit");
         assert_eq!(rows[1].grams, 5000);
         assert_eq!(kilograms(rows[1].grams), "5.0 kg");
+        let mut sorting = Sorting::default();
+        sorting.click(Column::Amount, false);
+        sorting.click(Column::Amount, false);
+        sorting.sort(&mut rows);
+        assert_eq!(rows[0].text, "Polyberry");
+        assert_eq!(rows[5].text, "Amber");
+        rows.retain(|row| is_match(&row.text, "wire COPPER"));
+        assert_eq!(rows.len(), 1);
     }
 }

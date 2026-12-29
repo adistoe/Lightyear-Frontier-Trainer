@@ -17,9 +17,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::Ui;
+use super::controls::{SHOW_ALL, SORT_HINT};
 use super::fields::FIELD_PADDING;
 use super::sections::Section;
 use super::state::State;
+use crate::lang::t;
 use crate::settings::Settings;
 use crate::win::Window;
 use crate::win::gdi::draw_at_once;
@@ -66,7 +68,7 @@ pub const HEAD: i32 = 32;
 const ROW: i32 = 28;
 const TEXT: i32 = 18;
 /// The height of the table with the inventory
-const INVENTORY: i32 = 236;
+const INVENTORY: i32 = 288;
 /// The least height of the table with the events
 const LOG: i32 = 120;
 
@@ -234,41 +236,39 @@ impl<'a> Arrangement<'a> {
         let controls = &self.ui.controls;
         let (left, width) = self.inside();
         let (row, gap, table) = (self.s(ROW), self.s(8), controls.inventory);
-        let (count, button) = (self.s(100), self.s(140));
+        let search = self.s(260);
+        self.put_field(controls.search, left, y, search);
+        let x = left + search + self.s(4);
+        self.put(controls.clear, x, y, row, row);
+        let x = x + row + self.s(16);
+        let switch = self.ui.text_width(t(SHOW_ALL)) + self.ui.switch_indent() + self.s(6);
+        self.put(controls.show_all, x, y, switch, row);
+        let x = x + switch + gap;
+        let (rest, hint) = (left + width - x, self.ui.text_width(t(SORT_HINT)));
+        if hint <= rest {
+            self.put(controls.sort_hint, x, y + self.s(6), rest, self.s(TEXT));
+        } else {
+            self.hide(controls.sort_hint);
+        }
+
+        let y = y + row + gap;
         self.put(*table, left, y, width, self.s(INVENTORY));
         if self.moves.is_some() {
             // SAFETY: Has no requirements.
             let scroll_bar = unsafe { GetSystemMetrics(SM_CXVSCROLL) };
-            let number = self.s(120);
-            table.set_column_width(0, width - 2 * number - scroll_bar);
+            let (number, delete) = (self.s(120), self.s(36));
+            table.set_column_width(0, width - 2 * number - delete - scroll_bar);
             table.set_column_width(1, number);
             table.set_column_width(2, number);
+            table.set_column_width(3, delete);
         }
 
-        // The selected item
-        let y = y + self.s(INVENTORY) + gap;
-        let mut x = left;
-        self.put_field(controls.count, x, y, count);
-        x += count + gap;
-        for control in [controls.set_count, controls.delete] {
-            self.put(control, x, y, button, row);
-            x += button + gap;
-        }
-        let rest = left + width - x;
-        self.put(controls.weight, x, y + self.s(6), rest, self.s(TEXT));
-
-        // A new item
-        let y = y + row + gap;
-        let search = self.s(180);
-        self.put_field(controls.search, left, y, search);
-        let x = left + search + gap;
-        let right = left + width - button;
-        let list = right - gap - count - gap - x;
-        // The height includes the open list.
-        self.put(controls.items.0, x, y, list, self.s(400));
-        self.put_field(controls.add_count, right - gap - count, y, count);
-        self.put(controls.add, right, y, button, row);
-        y + row
+        let (y, weight) = (y + self.s(INVENTORY) + gap, self.s(230));
+        let hint = width - weight - gap;
+        self.put(controls.inventory_hint, left, y, hint, self.s(TEXT));
+        let right = left + width - weight;
+        self.put(controls.weight, right, y, weight, self.s(TEXT));
+        y + self.s(TEXT)
     }
 
     fn activity(&self, y: i32, height: i32) -> i32 {
@@ -298,6 +298,7 @@ impl Ui {
         if self.layout.is_arranging.replace(true) {
             return;
         }
+        self.cancel_amount();
         let window = self.main.client_rect();
         let bar = self.s(34);
         self.bar.move_to(0, window.bottom - bar, window.right, bar);

@@ -33,7 +33,8 @@ const LOGO: [(&str, COLORREF); 2] = [
     ("TRAINER", theme::GOLD),
 ];
 const GEAR: i32 = 26;
-const SWITCH_BOX: i32 = 18;
+/// The size of a switch without its text
+const SWITCH: (i32, i32) = (32, 16);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -272,10 +273,10 @@ impl Ui {
 
     /// From the left edge of a switch to its text.
     pub fn switch_indent(&self) -> i32 {
-        self.s(SWITCH_BOX + 8)
+        self.s(SWITCH.0 + 8)
     }
 
-    /// A box with a check mark if the option is on, and its text.
+    /// A track with a knob, which is on the right if the option is on, and its text.
     fn draw_switch(
         &self,
         canvas: Canvas,
@@ -285,13 +286,13 @@ impl Ui {
         has_focus: bool,
     ) {
         let is_hot = matches!(look, Look::Hot | Look::Down) || has_focus;
-        let size = self.s(SWITCH_BOX);
-        let top = i32::midpoint(rect.top, rect.bottom) - size / 2;
-        let square = RECT {
+        let (width, height) = (self.s(SWITCH.0), self.s(SWITCH.1));
+        let top = i32::midpoint(rect.top, rect.bottom) - height / 2;
+        let track = RECT {
             left: rect.left,
             top,
-            right: rect.left + size,
-            bottom: top + size,
+            right: rect.left + width,
+            bottom: top + height,
         };
         let is_off = look == Look::Off;
         let fill = match (is_on, is_hot) {
@@ -307,17 +308,27 @@ impl Ui {
         } else {
             theme::FRAME
         };
-        let width = self.s(if has_focus { 2 } else { 1 });
-        canvas.cut_box(square, self.s(4), fill, Some((edge, width)));
-        if is_on {
-            let part = |x: f32, y: f32| {
-                let size = size as f32;
-                (square.left as f32 + x * size, square.top as f32 + y * size)
-            };
-            let mark = [part(0.26, 0.52), part(0.43, 0.69), part(0.75, 0.32)];
-            let color = if is_off { theme::TEXT_OFF } else { theme::GOLD };
-            canvas.smooth_lines(&mark, color, 2.0 * self.theme.dpi as f32 / 96.0);
-        }
+        let line = self.s(if has_focus { 2 } else { 1 });
+        canvas.cut_box(track, self.s(4), fill, Some((edge, line)));
+        let gap = self.s(3);
+        let size = height - 2 * gap;
+        let left = if is_on {
+            track.right - gap - size
+        } else {
+            track.left + gap
+        };
+        let knob = RECT {
+            left,
+            top: top + gap,
+            right: left + size,
+            bottom: top + gap + size,
+        };
+        let color = match (is_on, is_off) {
+            (_, true) => theme::TEXT_OFF,
+            (true, _) => theme::GOLD,
+            (false, _) => theme::MUTED,
+        };
+        canvas.cut_box(knob, self.s(2), color, None);
         let area = RECT {
             left: rect.left + self.switch_indent(),
             ..rect

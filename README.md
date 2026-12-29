@@ -17,23 +17,23 @@ is a fan project and has no connection to the developer or publisher of the game
 2. Start `LFTrainer.exe`, before or after the game. It connects by itself as soon as the game is running.
 
 - **Player** has the options for you on foot:
-  - A higher movement speed.
+  - God mode: you take no damage.
   - Unlimited jumps: jump again in the air.
   - Full jetpack power everywhere. The jetpack needs no fuel, but usually only has its full power at home.
-  - God mode: you take no damage.
   - Unlimited teleports home with the map, instead of one per day.
+  - A higher movement speed.
 - **Mech** has the options for your mech:
-  - A higher movement speed, for walking and surfing. Wheels, treads and flight keep their speed.
-  - A higher carrying capacity. The inventory has no other limit than the weight.
+  - God mode: the mech and its tools take no damage. What is already damaged stays so until you repair it.
   - Unlimited fuel, thrusters and water.
   - Unlimited forward jumps: while the mech runs, the jump is ready again at once, without 2 seconds of run-up.
-  - God mode: the mech and its tools take no damage. What is already damaged stays so until you repair it.
+  - A higher movement speed, for walking and surfing. Wheels, treads and flight keep their speed.
+  - A higher carrying capacity. The inventory has no other limit than the weight.
   - Repair the mech and all installed tools with one click, without a repair kit.
 - **World** has the money and the time. When you play together, they apply to everyone.
-  - Set the money.
+  - Freeze the time of day.
   - The speed of the day only changes how fast the clock of the game runs.
   - The speed of the game changes everything, including movements and the clock.
-  - Freeze the time of day.
+  - Set the money.
 - When you play together, only the host can use the god modes and change the world. For guests they are
   greyed out; everything else also works as a guest.
 - Speeds and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the

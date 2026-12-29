@@ -296,7 +296,9 @@ impl<'a> Arrangement<'a> {
     fn world(&self, y: i32) -> i32 {
         let controls = &self.ui.controls;
         let (left, width) = self.inside();
-        let (row, gap, text) = (self.s(ROW), self.s(8), y + self.s(6));
+        let (row, gap) = (self.s(ROW), self.s(8));
+        let y = self.choices(y, Section::World) + gap;
+        let text = y + self.s(6);
         let (label, field, button) = (self.s(130), self.s(110), self.s(120));
         self.put(controls.money_label, left, text, label, self.s(TEXT));
         let x = left + label + gap;
@@ -306,7 +308,7 @@ impl<'a> Arrangement<'a> {
         let x = x + button + 2 * gap;
         let rest = left + width - x;
         self.put(controls.world_note, x, text, rest, self.s(TEXT));
-        self.choices(y + row + gap, Section::World)
+        y + row
     }
 
     fn inventory(&self, y: i32) -> i32 {

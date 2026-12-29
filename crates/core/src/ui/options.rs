@@ -46,26 +46,26 @@ impl Choice {
 pub fn choices(section: Section) -> &'static [Choice] {
     match section {
         Section::Player => &[
-            Choice::Factor(Factor::PlayerSpeed),
+            Choice::Switch(Switch::PlayerGod),
             Choice::Switch(Switch::Jumps),
             Choice::Switch(Switch::Jetpack),
-            Choice::Switch(Switch::PlayerGod),
             Choice::Switch(Switch::Teleport),
+            Choice::Factor(Factor::PlayerSpeed),
         ],
         Section::Mech => &[
-            Choice::Factor(Factor::MechSpeed),
-            Choice::Factor(Factor::Capacity),
+            Choice::Switch(Switch::MechGod),
             Choice::Switch(Switch::Fuel),
             Choice::Switch(Switch::Thrusters),
             Choice::Switch(Switch::Boost),
             Choice::Switch(Switch::Water),
-            Choice::Switch(Switch::MechGod),
+            Choice::Factor(Factor::MechSpeed),
+            Choice::Factor(Factor::Capacity),
             Choice::Repair,
         ],
         Section::World => &[
+            Choice::Switch(Switch::FreezeTime),
             Choice::Factor(Factor::DaySpeed),
             Choice::Factor(Factor::GameSpeed),
-            Choice::Switch(Switch::FreezeTime),
         ],
         Section::Activity | Section::Inventory => &[],
     }

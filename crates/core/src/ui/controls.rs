@@ -353,14 +353,13 @@ impl Controls {
         };
         create_choices(&mut b, Section::Player);
         create_choices(&mut b, Section::Mech);
-        b.section = Some(Section::World);
+        create_choices(&mut b, Section::World);
         let number = ES_NUMBER as u32;
         let money_label = b.text("", SS_ENDELLIPSIS);
         let money = b.field("", number, MONEY_DIGITS, id::MONEY);
         let set_money = b.button("Set money", id::SET_MONEY);
         let world_note = b.text("", SS_ENDELLIPSIS);
         b.groups.muted.extend([money_label, world_note]);
-        create_choices(&mut b, Section::World);
         b.section = Some(Section::Inventory);
         let search = b.field("", 0, 50, id::SEARCH);
         let clear = b.plain_button("×", id::CLEAR);

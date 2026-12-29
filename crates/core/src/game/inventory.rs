@@ -134,6 +134,12 @@ impl Item {
     }
 }
 
+/// The address of the program itself.
+pub fn module() -> usize {
+    // SAFETY: No name means the program itself.
+    unsafe { GetModuleHandleW(std::ptr::null()) as usize }
+}
+
 fn most_of(grams: i32) -> i32 {
     (MOST_WEIGHT / grams.max(1)).min(MOST)
 }
@@ -224,9 +230,7 @@ pub struct Game {
 impl Game {
     /// Finds everything in the running game. Takes some time, but not on its main thread.
     pub fn find() -> Result<Self, Missing> {
-        // SAFETY: No name means the program itself.
-        let base = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
-        Self::find_in(Memory::own(), base)
+        Self::find_in(Memory::own(), module())
     }
 
     fn find_in(memory: Memory, base: usize) -> Result<Self, Missing> {
@@ -554,28 +558,35 @@ pub fn compare(a: &str, b: &str) -> Ordering {
     unsafe { lstrcmpiW(a.as_ptr(), b.as_ptr()) }.cmp(&0)
 }
 
+/// The memory and the module of the game that runs as another process. Only for reading.
+#[cfg(test)]
+pub fn running() -> (Memory, usize) {
+    use windows_sys::Win32::System::ProcessStatus::EnumProcessModules;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows_sys::core::w;
+
+    // SAFETY: The names are zero-terminated and the size matches. The handle is only used here.
+    let (process, base) = unsafe {
+        let window = FindWindowW(w!("UnrealWindow"), std::ptr::null());
+        let pid = trainer_common::window::window_process(window);
+        let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+        let mut base = std::ptr::null_mut();
+        let size = size_of_val(&base) as u32;
+        EnumProcessModules(process, &mut base, size, &mut 0);
+        (process, base as usize)
+    };
+    (Memory::of(process), base)
+}
+
 #[cfg(test)]
 impl Game {
     /// Finds everything in the game that runs as another process. Only for reading.
     pub fn find_running() -> Self {
-        use windows_sys::Win32::System::ProcessStatus::EnumProcessModules;
-        use windows_sys::Win32::System::Threading::{
-            OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
-        };
-        use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
-        use windows_sys::core::w;
-
-        // SAFETY: The names are zero-terminated and the size matches. The handle is only used here.
-        let (process, base) = unsafe {
-            let window = FindWindowW(w!("UnrealWindow"), std::ptr::null());
-            let pid = trainer_common::window::window_process(window);
-            let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
-            let mut base = std::ptr::null_mut();
-            let size = size_of_val(&base) as u32;
-            EnumProcessModules(process, &mut base, size, &mut 0);
-            (process, base as usize)
-        };
-        Self::find_in(Memory::of(process), base).unwrap()
+        let (memory, base) = running();
+        Self::find_in(memory, base).unwrap()
     }
 }
 

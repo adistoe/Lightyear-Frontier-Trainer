@@ -50,7 +50,7 @@ pub struct OptionsView {
     mods: Cell<Option<Mods>>,
     attempts: Cell<u32>,
     pub chosen: Cell<Options>,
-    applied: RefCell<Applied>,
+    pub applied: RefCell<Applied>,
     /// `None` until a save is loaded
     world: Cell<Option<World>>,
 }

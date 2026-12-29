@@ -5,3 +5,4 @@ pub mod engine;
 pub mod inventory;
 mod memory;
 pub mod options;
+mod structure;

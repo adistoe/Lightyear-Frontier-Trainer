@@ -46,8 +46,13 @@ is a fan project and has no connection to the developer or publisher of the game
   - When you play together, only your own inventory changes. If you are a guest, the host has to accept it.
 - **Reload** loads a new version of `LFTrainerCore.dll` without restarting the game. Starting
   `LFTrainer.exe` again does the same. A new `LFTrainerLoader.dll` needs a restart of the game.
-- **Diagnostics** writes `LFTrainer-Diagnostics.txt` next to the EXE, with the version of the game and the
-  engine. Add it and `LFTrainer.log` to your issue if something does not work.
+- **Diagnostics** writes `LFTrainer-Diagnostics.txt` next to the EXE and changes nothing in the game. Add it and
+  `LFTrainer.log` to your issue if something does not work. It contains:
+  - The version of the game and the engine, and whether the trainer found everything it needs.
+  - Your options, with the values of the game that they replace.
+  - Your inventory, and the state of your player, mech and world. Texts such as the name of the save are left
+    out, only their length is included.
+  - The properties and functions of the game classes behind them, which helps after an update of the game.
 - **Reset all** switches off all options after a confirmation.
 - When the game is closed, the trainer waits for the next start. Closing the window ends the trainer.
 - The settings are in `%APPDATA%\Lightyear Frontier Trainer`, the log `LFTrainer.log` is next to the EXE.

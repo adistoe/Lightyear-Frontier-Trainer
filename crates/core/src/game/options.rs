@@ -3,6 +3,7 @@
 //! The game may replace a value at any time, for example after an upgrade or when a save is loaded.
 //! Every option is therefore applied again and again, and the original value is kept for later.
 
+use std::fmt::Display;
 use std::time::Duration;
 
 use super::engine::{Array, Engine, Function, Missing};
@@ -258,6 +259,42 @@ pub struct Applied {
     /// The tanks that are endless
     fuel: Option<usize>,
     water: Option<usize>,
+}
+
+impl Applied {
+    /// The replaced values with what the game wants and what was written.
+    pub fn describe(&self) -> Vec<String> {
+        fn add<T: Display>(lines: &mut Vec<String>, name: &str, slot: &Slot<T>) {
+            if let Some(Replaced {
+                original, written, ..
+            }) = &slot.0
+            {
+                lines.push(format!("{name}: {original} -> {written}"));
+            }
+        }
+        let mut lines = Vec::new();
+        for (name, slot) in PLAYER_SPEEDS.iter().zip(&self.player_speeds) {
+            add(&mut lines, &format!("Player {name}"), slot);
+        }
+        for (name, slot) in MECH_SPEEDS.iter().zip(&self.mech_speeds) {
+            add(&mut lines, &format!("Mech {name}"), slot);
+        }
+        add(&mut lines, "Jumps", &self.jumps);
+        add(&mut lines, "Capacity in grams", &self.capacity);
+        add(&mut lines, "Time paused", &self.paused);
+        add(&mut lines, "Speed of the day", &self.day_speed);
+        add(&mut lines, "Speed of the game", &self.game_speed);
+        for (name, object) in [
+            ("Jetpack", self.jetpack),
+            ("Endless fuel", self.fuel),
+            ("Endless water", self.water),
+        ] {
+            if object.is_some() {
+                lines.push(format!("{name}: on"));
+            }
+        }
+        lines
+    }
 }
 
 /// What the window shows about the save.
@@ -776,6 +813,23 @@ mod tests {
         assert_eq!(slot.next(OBJECT, 10, times(2)), Some(20));
         assert_eq!(slot.next(OBJECT + 8, 20, times(2)), Some(40));
         assert_eq!(slot.next(OBJECT + 8, 40, times(1)), Some(20));
+    }
+
+    #[test]
+    fn describes_what_was_replaced() {
+        let mut applied = Applied::default();
+        assert!(applied.describe().is_empty());
+        applied.jumps.next(OBJECT, 2, times(3));
+        applied.mech_speeds[1].next(OBJECT, 1.5, |speed| speed * 2.0);
+        applied.fuel = Some(OBJECT);
+        assert_eq!(
+            applied.describe(),
+            [
+                "Mech MaxWalkAccel: 1.5 -> 3",
+                "Jumps: 2 -> 6",
+                "Endless fuel: on"
+            ]
+        );
     }
 
     #[test]

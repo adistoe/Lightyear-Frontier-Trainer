@@ -62,6 +62,10 @@ impl Array {
     pub fn is_empty(self) -> bool {
         self.count <= 0
     }
+
+    pub fn len(self) -> usize {
+        self.count.max(0) as usize
+    }
 }
 
 /// A function of the game with the structure of its parameters.
@@ -268,8 +272,29 @@ impl Engine {
     }
 
     /// The class itself and those it is based on.
-    fn family(&self, class: usize) -> impl Iterator<Item = usize> {
+    pub fn family(&self, class: usize) -> impl Iterator<Item = usize> {
         std::iter::successors(Some(class), |&class| self.pointer(class + offset::SUPER)).take(100)
+    }
+
+    /// The functions of a class without those of the classes it is based on.
+    pub fn functions(&self, class: usize) -> impl Iterator<Item = usize> {
+        self.chain(class + offset::FUNCTIONS, offset::NEXT)
+    }
+
+    /// Where the engine keeps the properties of a class or the parameters of a function.
+    pub fn property_addresses(&self, owner: usize) -> impl Iterator<Item = usize> {
+        self.chain(owner + offset::PROPERTIES, offset::PROPERTY_NEXT)
+    }
+
+    /// Where the tables of the engine are in the module at this address, and the number of objects.
+    pub fn describe(&self, base: usize) -> String {
+        let count = self.memory.read::<i32>(self.objects + offset::OBJECT_COUNT);
+        format!(
+            "names at {:#x}, objects at {:#x}, {} objects",
+            self.names.wrapping_sub(base),
+            self.objects.wrapping_sub(base),
+            count.unwrap_or(0)
+        )
     }
 
     /// Finds a function of an object. Its parameters must have the expected size.
@@ -277,7 +302,7 @@ impl Engine {
         let class = self.class_of(object).ok_or(name)?;
         let address = self
             .family(class)
-            .flat_map(|class| self.chain(class + offset::FUNCTIONS, offset::NEXT))
+            .flat_map(|class| self.functions(class))
             .find(|&function| self.is_named(function + offset::NAME, name))
             .ok_or(name)?;
         let size = self.memory.read::<u16>(address + offset::PARAMETERS_SIZE);
@@ -295,7 +320,7 @@ impl Engine {
     /// Where a property is in the objects of a class.
     pub fn property(&self, class: usize, name: Missing) -> Result<usize, Missing> {
         self.family(class)
-            .flat_map(|class| self.chain(class + offset::PROPERTIES, offset::PROPERTY_NEXT))
+            .flat_map(|class| self.property_addresses(class))
             .find(|&property| self.is_named(property + offset::PROPERTY_NAME, name))
             .and_then(|property| self.memory.read::<i32>(property + offset::PROPERTY_OFFSET))
             .and_then(|offset| usize::try_from(offset).ok())

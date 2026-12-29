@@ -73,7 +73,9 @@ impl Ui {
 
     fn run_diagnostics(&self) {
         let path = dir().unwrap_or_default().join("LFTrainer-Diagnostics.txt");
-        let result = File::create(path).and_then(|file| diagnose(&mut BufWriter::new(file)));
+        let (options, applied) = (self.options.chosen.get(), self.options.applied.borrow());
+        let result = File::create(path)
+            .and_then(|file| diagnose(&mut BufWriter::new(file), &options, &applied));
         if let Err(error) = &result {
             log!("Diagnostics: {error}");
         }

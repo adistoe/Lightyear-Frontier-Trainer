@@ -76,7 +76,13 @@ impl Ui {
             return brush;
         }
         let is_muted = groups.muted.contains(&control);
-        canvas.set_text_color(if is_muted { theme::MUTED } else { theme::TEXT });
+        canvas.set_text_color(if self.is_locked_label(control) {
+            theme::TEXT_OFF
+        } else if is_muted {
+            theme::MUTED
+        } else {
+            theme::TEXT
+        });
         let (color, brush) = self.surface(control);
         // SAFETY: The canvas belongs to the message.
         unsafe { SetBkColor(canvas.0, color) };

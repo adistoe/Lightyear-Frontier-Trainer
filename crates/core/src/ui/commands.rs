@@ -11,6 +11,7 @@ use super::dialog::Suggested;
 use super::sections::Section;
 use crate::app::{dir, request_reload};
 use crate::game::diagnostics::diagnose;
+use crate::game::options::{Factor, Switch};
 use crate::lang::{LANGUAGES, t};
 use crate::log;
 
@@ -27,6 +28,22 @@ impl Ui {
             self.toggle_section(section);
             return;
         }
+        if let Some(switch) = choice_of(id, id::SWITCH, &Switch::ALL) {
+            self.toggle_switch(switch);
+            return;
+        }
+        if let Some(factor) = choice_of(id, id::FACTOR, &Factor::ALL) {
+            if event == EN_KILLFOCUS {
+                self.accept_factor(factor);
+            }
+            return;
+        }
+        for (first, steps) in [(id::MINUS, -1), (id::PLUS, 1)] {
+            if let Some(factor) = choice_of(id, first, &Factor::ALL) {
+                self.step_factor(factor, steps);
+                return;
+            }
+        }
         match id {
             id::RELOAD => {
                 self.status(t("Reloading mod …"));
@@ -41,6 +58,7 @@ impl Ui {
             id::SHOW_ALL => self.toggle_all_items(),
             id::AMOUNT if event == EN_KILLFOCUS => self.tell_amount_left(),
             id::AMOUNT_LEFT => self.on_amount_left(),
+            id::SET_MONEY => self.set_money(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
         }
@@ -75,7 +93,7 @@ impl Ui {
         if !self.ask(t("Reset all"), question, Suggested::Yes) {
             return;
         }
-        // There are no options yet. New ones are switched off here.
+        self.reset_options();
         log!("All options reset");
         self.report(t("All options are off. The game runs as without the mod."));
     }

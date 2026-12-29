@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use windows_sys::Win32::Foundation::{COLORREF, LRESULT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
+    DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
 };
 use windows_sys::Win32::UI::Controls::{
     DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, WM_MOUSELEAVE,
@@ -20,6 +20,7 @@ use super::layout::HEAD;
 use super::sections::Section;
 use super::{Ui, theme, with_ui};
 use crate::app::VERSION;
+use crate::game::options::Switch;
 use crate::lang::t;
 use crate::win::Window;
 use crate::win::common_controls::Message;
@@ -190,6 +191,7 @@ impl Ui {
         };
         let number = item.CtlID as u16;
         let section = choice_of(number, id::SECTION, &Section::ALL);
+        let switch = choice_of(number, id::SWITCH, &Switch::ALL);
         let has_focus = item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS;
         canvas.set_transparent();
         if let Some(section) = section {
@@ -197,11 +199,16 @@ impl Ui {
             return;
         }
         canvas.fill(item.rcItem, self.surface(button).1);
-        if number == id::SHOW_ALL {
-            let state = (self.inventory.shows_all.get(), SHOW_ALL);
-            self.draw_switch(canvas, item.rcItem, state, look, has_focus);
-        } else {
-            self.draw_plain_button(canvas, item.rcItem, button, look, has_focus);
+        match switch {
+            Some(switch) => {
+                let state = (self.options.chosen.get().is_on(switch), switch.title());
+                self.draw_switch(canvas, item.rcItem, state, look, has_focus);
+            }
+            None if number == id::SHOW_ALL => {
+                let state = (self.inventory.shows_all.get(), SHOW_ALL);
+                self.draw_switch(canvas, item.rcItem, state, look, has_focus);
+            }
+            None => self.draw_plain_button(canvas, item.rcItem, button, look, has_focus),
         }
     }
 
@@ -219,6 +226,13 @@ impl Ui {
         let center = (rect.left + self.s(12), i32::midpoint(rect.top, rect.bottom));
         self.draw_chevron(canvas, center, self.layout.is_open(section));
         self.paint_title(canvas, rect, t(section.title()), self.s(24));
+        if section == Section::World && self.options.is_guest() {
+            let _font = canvas.select(&self.theme.font);
+            canvas.set_text_color(theme::MUTED);
+            let format = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+            let text = t("Greyed out: only for the host");
+            canvas.text_in(shrink(rect, self.s(8), 0), text, format);
+        }
     }
 
     /// Points down, or to the right.

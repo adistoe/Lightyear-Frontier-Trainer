@@ -5,14 +5,18 @@ use windows_sys::Win32::Graphics::Gdi::{
     DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, RDW_FRAME, RDW_UPDATENOW,
 };
 use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_COMBOBOXEDIT, ODS_SELECTED};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_UP};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CB_SETITEMHEIGHT, SWP_HIDEWINDOW, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WINDOWPOS,
-    WM_CTLCOLORLISTBOX, WM_ENABLE, WM_ERASEBKGND, WM_KILLFOCUS, WM_NCPAINT, WM_PAINT,
+    WM_CTLCOLORLISTBOX, WM_ENABLE, WM_ERASEBKGND, WM_KEYDOWN, WM_KILLFOCUS, WM_NCPAINT, WM_PAINT,
     WM_PRINTCLIENT, WM_SETFOCUS, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING,
 };
 
+use super::commands::choice_of;
+use super::controls::id;
 use super::theme::{self, Theme};
 use super::{Ui, with_ui};
+use crate::game::options::Factor;
 use crate::win::common_controls::{Message, cloak};
 use crate::win::gdi::{Canvas, draw_edge, paint_window, shrink};
 use crate::win::{Combo, Window};
@@ -150,6 +154,16 @@ pub fn on_open_list(message: Message) -> Option<LRESULT> {
 pub fn on_field(message: Message) -> Option<LRESULT> {
     let field = message.window;
     match message.id {
+        WM_KEYDOWN => {
+            let steps = match message.wparam as u16 {
+                VK_UP => 1,
+                VK_DOWN => -1,
+                _ => return None,
+            };
+            let factor = choice_of(field.id(), id::FACTOR, &Factor::ALL)?;
+            with_ui(|ui| ui.step_factor(factor, steps));
+            Some(0)
+        }
         WM_SETFOCUS | WM_KILLFOCUS => {
             let result = message.default();
             with_ui(|ui| ui.content.invalidate_rect(ui.field_rect(field)));

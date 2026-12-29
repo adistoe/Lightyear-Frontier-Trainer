@@ -265,7 +265,8 @@ impl Ui {
     /// The Enter key in one of the fields or in the table.
     pub fn on_enter(&self) {
         let controls = &self.controls;
-        if controls.amount.has_focus() {
+        if self.accept_focused_factor() {
+        } else if controls.amount.has_focus() {
             self.accept_amount(true);
         } else if controls.inventory.has_focus() {
             if let Some(index) = self.selected_index() {
@@ -273,6 +274,8 @@ impl Ui {
             }
         } else if controls.search.has_focus() {
             self.edit_amount(0);
+        } else if controls.money.has_focus() {
+            self.set_money();
         }
     }
 

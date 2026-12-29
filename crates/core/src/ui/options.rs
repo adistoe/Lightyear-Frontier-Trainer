@@ -1,0 +1,408 @@
+//! The sections with the options of the player, the mech and the world.
+
+use std::cell::{Cell, RefCell};
+
+use super::Ui;
+use super::inventory::parse_count;
+use super::sections::Section;
+use crate::app::is_in_game;
+use crate::game::options::{Applied, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World};
+use crate::lang::{t, tf};
+use crate::log;
+use crate::settings::Settings;
+use crate::win::Window;
+
+/// How often the trainer looks for the options in the game before it gives up
+const MOST_ATTEMPTS: u32 = 5;
+
+/// What the player can choose in a section.
+#[derive(Clone, Copy)]
+pub enum Choice {
+    Factor(Factor),
+    Switch(Switch),
+}
+
+/// The choices of a section in their order.
+pub fn choices(section: Section) -> &'static [Choice] {
+    match section {
+        Section::Player => &[
+            Choice::Factor(Factor::PlayerSpeed),
+            Choice::Switch(Switch::Jumps),
+            Choice::Switch(Switch::Jetpack),
+        ],
+        Section::Mech => &[
+            Choice::Factor(Factor::MechSpeed),
+            Choice::Factor(Factor::Capacity),
+            Choice::Switch(Switch::Fuel),
+            Choice::Switch(Switch::Thrusters),
+            Choice::Switch(Switch::Water),
+        ],
+        Section::World => &[
+            Choice::Factor(Factor::DaySpeed),
+            Choice::Factor(Factor::GameSpeed),
+            Choice::Switch(Switch::FreezeTime),
+        ],
+        Section::Activity | Section::Inventory => &[],
+    }
+}
+
+pub struct OptionsView {
+    mods: Cell<Option<Mods>>,
+    attempts: Cell<u32>,
+    pub chosen: Cell<Options>,
+    applied: RefCell<Applied>,
+    /// `None` until a save is loaded
+    world: Cell<Option<World>>,
+}
+
+impl OptionsView {
+    pub fn load(settings: &Settings) -> Self {
+        Self {
+            mods: Cell::default(),
+            attempts: Cell::default(),
+            chosen: Cell::new(load(settings)),
+            applied: RefCell::default(),
+            world: Cell::default(),
+        }
+    }
+
+    /// Whether the player has joined the game of someone else.
+    pub fn is_guest(&self) -> bool {
+        self.world.get().is_some_and(|world| !world.is_host)
+    }
+}
+
+fn load(settings: &Settings) -> Options {
+    let mut options = Options::default();
+    for switch in Switch::ALL {
+        options.set_on(switch, settings.flag(switch.key(), false));
+    }
+    for factor in Factor::ALL {
+        options.set_percent(factor, settings.int(factor.key(), NORMAL));
+    }
+    options
+}
+
+/// Options that are not in use do not appear in the settings.
+fn store(settings: &Settings, options: &Options) {
+    for switch in Switch::ALL {
+        if options.is_on(switch) {
+            settings.set_flag(switch.key(), true);
+        } else {
+            settings.remove(switch.key());
+        }
+    }
+    for factor in Factor::ALL {
+        match options.percent(factor) {
+            NORMAL => settings.remove(factor.key()),
+            percent => settings.set(factor.key(), percent),
+        }
+    }
+}
+
+fn factor_text(percent: i32) -> String {
+    format!("× {}", f64::from(percent) / f64::from(NORMAL))
+}
+
+/// The percentage in a field, `None` if there is no number. The sign is optional.
+fn parse_factor(text: &str) -> Option<i32> {
+    let number = text.trim().trim_start_matches(['×', 'x', '*']).trim();
+    let factor: f64 = number.replace(',', ".").parse().ok()?;
+    // Numbers that are too large become the largest one.
+    factor
+        .is_finite()
+        .then(|| (factor * f64::from(NORMAL)).round() as i32)
+}
+
+impl Ui {
+    /// Finds what the options change, but does not try it forever.
+    fn find_mods(&self) -> Option<Mods> {
+        let view = &self.options;
+        if view.mods.get().is_some() || view.attempts.get() >= MOST_ATTEMPTS {
+            return view.mods.get();
+        }
+        let game = self.find_game()?;
+        view.attempts.set(view.attempts.get() + 1);
+        match Mods::find(game) {
+            Ok(mods) => {
+                log!("Options found");
+                view.mods.set(Some(mods));
+            }
+            Err(missing) => {
+                log!("Options: {missing} not found");
+                if view.attempts.get() == MOST_ATTEMPTS {
+                    self.report(t("This version of the game does not fit the options."));
+                }
+            }
+        }
+        view.mods.get()
+    }
+
+    /// Brings the game in line with the options.
+    pub fn apply_options(&self) {
+        if !self.is_ready() {
+            return;
+        }
+        if self.setup.off_screen {
+            self.show_world(Some(World {
+                money: 1000,
+                is_host: !self.setup.is_guest,
+            }));
+            return;
+        }
+        let Some(mods) = self.find_mods() else {
+            return;
+        };
+        let world = {
+            let applied = &mut self.options.applied.borrow_mut();
+            mods.apply(&self.options.chosen.get(), applied)
+        };
+        // Without an answer, nothing is known to have changed.
+        if let Some(world) = world {
+            self.show_world(world);
+        }
+    }
+
+    /// The thrusters use up their time within a second, so they need more than the usual timer.
+    pub fn refill_thrusters(&self) {
+        let is_found = self.options.mods.get().is_some();
+        if is_found && self.options.chosen.get().is_on(Switch::Thrusters) {
+            self.apply_options();
+        }
+    }
+
+    /// Leaves the game as it would be without the mod. The chosen options stay in the settings.
+    pub fn restore_game(&self) {
+        let Some(mods) = self.options.mods.get().filter(|_| is_in_game()) else {
+            return;
+        };
+        if !mods.restore(&mut self.options.applied.borrow_mut()) {
+            log!("The game does not answer, the options could not be switched off");
+        }
+    }
+
+    fn show_world(&self, world: Option<World>) {
+        let was_guest = self.options.is_guest();
+        if self.options.world.replace(world) == world {
+            return;
+        }
+        self.show_money();
+        if self.options.is_guest() != was_guest {
+            self.lock_host_only();
+        }
+    }
+
+    /// Greys out what only the host can change, and shows or hides the notice about it.
+    fn lock_host_only(&self) {
+        let (controls, is_host) = (&self.controls, !self.options.is_guest());
+        for switch in Switch::ALL.into_iter().filter(|it| it.is_host_only()) {
+            controls.switches[switch as usize].enable(is_host);
+        }
+        for factor in Factor::ALL.into_iter().filter(|it| it.is_host_only()) {
+            let index = factor as usize;
+            for control in [
+                controls.minus[index],
+                controls.factors[index],
+                controls.plus[index],
+            ] {
+                control.enable(is_host);
+            }
+            controls.factor_labels[index].invalidate();
+        }
+        controls.money_label.invalidate();
+        controls.heads[Section::World as usize].invalidate();
+        self.arrange();
+    }
+
+    /// Whether a label belongs to something that is greyed out.
+    pub fn is_locked_label(&self, label: Window) -> bool {
+        let controls = &self.controls;
+        self.options.is_guest()
+            && (label == controls.money_label
+                || Factor::ALL.into_iter().any(|factor| {
+                    factor.is_host_only() && label == controls.factor_labels[factor as usize]
+                }))
+    }
+
+    /// Shows the money. Only the host can change it.
+    pub fn show_money(&self) {
+        let controls = &self.controls;
+        let world = self.options.world.get();
+        let money = world.map_or_else(|| "–".to_owned(), |world| world.money.to_string());
+        controls
+            .money_label
+            .update_text(&tf("Money: {0}", &[&money]));
+        let note = if world.is_none() {
+            t("Load a save to change the money.")
+        } else {
+            ""
+        };
+        controls.world_note.update_text(note);
+        let is_host = world.is_some_and(|world| world.is_host);
+        for control in [controls.money, controls.set_money] {
+            control.enable(is_host);
+        }
+    }
+
+    /// Shows what is in use.
+    pub fn show_options(&self) {
+        for factor in Factor::ALL {
+            self.show_factor(factor);
+        }
+        for switch in self.controls.switches {
+            switch.invalidate();
+        }
+    }
+
+    fn show_factor(&self, factor: Factor) {
+        let percent = self.options.chosen.get().percent(factor);
+        self.controls.factors[factor as usize].update_text(&factor_text(percent));
+    }
+
+    fn change_options(&self, options: Options) {
+        self.options.chosen.set(options);
+        store(&self.settings, &options);
+        self.apply_options();
+    }
+
+    pub fn toggle_switch(&self, switch: Switch) {
+        let mut options = self.options.chosen.get();
+        let on = !options.is_on(switch);
+        options.set_on(switch, on);
+        self.change_options(options);
+        self.controls.switches[switch as usize].invalidate();
+        let text = if on { "{0}: on" } else { "{0}: off" };
+        self.report(&tf(text, &[&t(switch.title())]));
+    }
+
+    /// Changes a factor by a number of steps, starting from what is in its field.
+    pub fn step_factor(&self, factor: Factor, steps: i32) {
+        let percent = self
+            .typed_factor(factor)
+            .unwrap_or_else(|| self.options.chosen.get().percent(factor));
+        self.set_factor(factor, percent.saturating_add(steps * factor.step()));
+    }
+
+    fn typed_factor(&self, factor: Factor) -> Option<i32> {
+        parse_factor(&self.controls.factors[factor as usize].text())
+    }
+
+    /// Uses what the player has typed. Without a number, the old value comes back.
+    pub fn accept_factor(&self, factor: Factor) {
+        match self.typed_factor(factor) {
+            Some(percent) => self.set_factor(factor, percent),
+            None => self.show_factor(factor),
+        }
+    }
+
+    /// Like `accept_factor` for the field with the focus. Returns false if it is another control.
+    pub fn accept_focused_factor(&self) -> bool {
+        let fields = self.controls.factors;
+        let focused = Factor::ALL
+            .into_iter()
+            .find(|&factor| fields[factor as usize].has_focus());
+        if let Some(factor) = focused {
+            self.accept_factor(factor);
+        }
+        focused.is_some()
+    }
+
+    fn set_factor(&self, factor: Factor, percent: i32) {
+        let old = self.options.chosen.get();
+        let mut options = old;
+        options.set_percent(factor, percent);
+        if options != old {
+            self.change_options(options);
+            let section = match factor {
+                Factor::PlayerSpeed => Section::Player,
+                Factor::MechSpeed | Factor::Capacity => Section::Mech,
+                Factor::DaySpeed | Factor::GameSpeed => Section::World,
+            };
+            self.status(&format!(
+                "{} – {} {}",
+                t(section.title()),
+                t(factor.title()),
+                factor_text(options.percent(factor))
+            ));
+        }
+        self.show_factor(factor);
+    }
+
+    pub fn reset_options(&self) {
+        self.change_options(Options::default());
+        self.show_options();
+    }
+
+    pub fn set_money(&self) {
+        let Some(money) = parse_count(&self.controls.money.text()) else {
+            self.status(t("Enter an amount."));
+            return;
+        };
+        let Some(mods) = self.options.mods.get() else {
+            return;
+        };
+        let result = mods.set_money(money.min(MOST_MONEY));
+        log!("Money: {result:?}");
+        self.report(&match result {
+            Some(money) => tf("{0}: the amount is now {1}.", &[&t("Money"), &money]),
+            None => t("The money cannot be changed right now.").to_owned(),
+        });
+        self.apply_options();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::testing::TempSettings;
+
+    #[test]
+    fn options_are_kept() {
+        let settings = TempSettings::new();
+        assert_eq!(load(&settings), Options::default());
+        let mut options = Options::default();
+        options.set_on(Switch::Water, true);
+        options.set_percent(Factor::DaySpeed, 25);
+        store(&settings, &options);
+        assert_eq!(load(&settings), options);
+        store(&settings, &Options::default());
+        assert_eq!(load(&settings), Options::default());
+        assert_eq!(settings.text(Switch::Water.key()), "");
+    }
+
+    #[test]
+    fn every_option_is_shown_once() {
+        let shown: Vec<Choice> = Section::ALL
+            .into_iter()
+            .flat_map(|section| choices(section).iter().copied())
+            .collect();
+        for switch in Switch::ALL {
+            let is_same = |choice: &&Choice| matches!(choice, Choice::Switch(s) if *s == switch);
+            assert_eq!(shown.iter().filter(is_same).count(), 1);
+        }
+        for factor in Factor::ALL {
+            let is_same = |choice: &&Choice| matches!(choice, Choice::Factor(f) if *f == factor);
+            assert_eq!(shown.iter().filter(is_same).count(), 1);
+        }
+    }
+
+    #[test]
+    fn factors_are_read() {
+        for percent in [10, 135, NORMAL, 100_000] {
+            assert_eq!(parse_factor(&factor_text(percent)), Some(percent));
+        }
+        assert_eq!(parse_factor(" 1,35 "), Some(135));
+        assert_eq!(parse_factor("x2"), Some(200));
+        assert_eq!(parse_factor("999999999999"), Some(i32::MAX));
+        for text in ["", "×", "fast", "NaN", "inf"] {
+            assert_eq!(parse_factor(text), None);
+        }
+    }
+
+    #[test]
+    fn factors_have_short_texts() {
+        assert_eq!(factor_text(NORMAL), "× 1");
+        assert_eq!(factor_text(150), "× 1.5");
+        assert_eq!(factor_text(100_000), "× 1000");
+    }
+}

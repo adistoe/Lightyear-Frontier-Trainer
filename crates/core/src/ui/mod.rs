@@ -10,6 +10,7 @@ mod fields;
 mod inventory;
 mod language;
 pub(crate) mod layout;
+mod options;
 mod panel;
 mod rows;
 mod sections;
@@ -32,6 +33,7 @@ use controls::Controls;
 use dialog::Dialog;
 use inventory::InventoryView;
 use layout::Layout;
+use options::OptionsView;
 use state::State;
 use theme::Theme;
 
@@ -42,13 +44,17 @@ pub mod timer {
     /// Fills the window once it is open
     pub const FIRST: usize = 1;
     pub const POLL: usize = 2;
-    pub const ALL: [usize; 2] = [FIRST, POLL];
+    /// For what the game uses up quickly
+    pub const FAST: usize = 3;
+    pub const ALL: [usize; 3] = [FIRST, POLL, FAST];
 }
 
 /// How the window opens. The demo keeps it off the screen, with an example of an inventory.
 #[derive(Clone, Copy, Default)]
 pub struct Setup {
     pub off_screen: bool,
+    /// Shows the window of a guest
+    pub is_guest: bool,
 }
 
 /// The window with everything it knows. It belongs to one thread.
@@ -73,6 +79,7 @@ pub struct Ui {
     pub is_new: Cell<bool>,
     pub connection: Connection,
     pub inventory: InventoryView,
+    pub options: OptionsView,
     pub events: State<VecDeque<String>>,
 }
 

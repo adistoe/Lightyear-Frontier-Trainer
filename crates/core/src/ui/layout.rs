@@ -19,6 +19,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::Ui;
 use super::controls::{SHOW_ALL, SORT_HINT};
 use super::fields::FIELD_PADDING;
+use super::options::{Choice, choices};
 use super::sections::Section;
 use super::state::State;
 use crate::lang::t;
@@ -53,7 +54,7 @@ impl Layout {
     }
 }
 
-const MANY_CONTROLS: i32 = 30;
+const MANY_CONTROLS: i32 = 70;
 
 // Sizes in pixels at 100 %
 /// Around the cards
@@ -152,7 +153,8 @@ impl<'a> Arrangement<'a> {
             0
         };
         let mut cards = Vec::new();
-        let mut y = self.title_bar(top);
+        let y = self.title_bar(top);
+        let mut y = self.notice(y, &mut cards);
         for section in Section::SHOWN {
             y = self.section(y, section, log_height, &mut cards);
         }
@@ -198,11 +200,27 @@ impl<'a> Arrangement<'a> {
         y + row + self.s(10)
     }
 
+    /// Tells guests why something is greyed out.
+    fn notice(&self, y: i32, cards: &mut Vec<RECT>) -> i32 {
+        let notice = self.ui.controls.notice;
+        if !self.ui.options.is_guest() {
+            self.hide(notice);
+            return y;
+        }
+        let bottom = y + self.s(TEXT + 2 * PADDING);
+        let (left, width) = self.inside();
+        self.put(notice, left, y + self.s(PADDING), width, self.s(TEXT));
+        cards.push(self.card(y, bottom));
+        bottom + self.s(CARD_GAP)
+    }
+
     fn section(&self, y: i32, section: Section, log_height: i32, cards: &mut Vec<RECT>) -> i32 {
         let mut bottom = y + self.s(HEAD + 4);
         if self.ui.layout.is_open(section) {
             let top = y + self.s(HEAD + PADDING);
             let end = match section {
+                Section::Player | Section::Mech => self.choices(top, section),
+                Section::World => self.world(top),
                 Section::Inventory => self.inventory(top),
                 Section::Activity => self.activity(top, log_height),
             };
@@ -230,6 +248,67 @@ impl<'a> Arrangement<'a> {
         let (across, down) = (self.s(FIELD_PADDING.0), self.s(FIELD_PADDING.1));
         let height = self.s(ROW) - 2 * down;
         self.put(field, x + across, y + down, width - 2 * across, height);
+    }
+
+    /// Places the options of a section next to each other, in as many rows as they need.
+    fn choices(&self, y: i32, section: Section) -> i32 {
+        let controls = &self.ui.controls;
+        let (left, width) = self.inside();
+        let (row, gap, between) = (self.s(ROW), self.s(8), self.s(24));
+        let (mut x, mut y) = (left, y);
+        for choice in choices(section) {
+            let text = match *choice {
+                Choice::Factor(factor) => factor.title(),
+                Choice::Switch(switch) => switch.title(),
+            };
+            let text = self.ui.text_width(t(text));
+            let (field, near) = (self.s(76), self.s(4));
+            let (stepper, box_width) = (
+                field + 2 * (row + near),
+                self.ui.switch_indent() + self.s(6),
+            );
+            let needed = text
+                + match choice {
+                    Choice::Factor(_) => gap + stepper,
+                    Choice::Switch(_) => box_width,
+                };
+            if x > left && x + needed > left + width {
+                (x, y) = (left, y + row + gap);
+            }
+            match *choice {
+                Choice::Factor(factor) => {
+                    let index = factor as usize;
+                    let label = controls.factor_labels[index];
+                    self.put(label, x, y + self.s(6), text, self.s(TEXT));
+                    let x = x + text + gap;
+                    self.put(controls.minus[index], x, y, row, row);
+                    self.put_field(controls.factors[index], x + row + near, y, field);
+                    let plus = x + stepper - row;
+                    self.put(controls.plus[index], plus, y, row, row);
+                }
+                Choice::Switch(switch) => {
+                    self.put(controls.switches[switch as usize], x, y, needed, row);
+                }
+            }
+            x += needed + between;
+        }
+        y + row
+    }
+
+    fn world(&self, y: i32) -> i32 {
+        let controls = &self.ui.controls;
+        let (left, width) = self.inside();
+        let (row, gap, text) = (self.s(ROW), self.s(8), y + self.s(6));
+        let (label, field, button) = (self.s(130), self.s(110), self.s(120));
+        self.put(controls.money_label, left, text, label, self.s(TEXT));
+        let x = left + label + gap;
+        self.put_field(controls.money, x, y, field);
+        let x = x + field + gap;
+        self.put(controls.set_money, x, y, button, row);
+        let x = x + button + 2 * gap;
+        let rest = left + width - x;
+        self.put(controls.world_note, x, text, rest, self.s(TEXT));
+        self.choices(y + row + gap, Section::World)
     }
 
     fn inventory(&self, y: i32) -> i32 {

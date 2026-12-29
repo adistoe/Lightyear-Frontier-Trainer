@@ -2,7 +2,8 @@
 //!
 //! `cargo run --example demo -- <folder> <width> <height> <language>` writes `shot.bmp` into the
 //! folder. The window stays off the screen, and its settings are kept in the folder too. With
-//! `waiting` as the fifth argument it shows the window before the game is started.
+//! `waiting` as the fifth argument it shows the window before the game is started,
+//! and with `guest` the window of a guest.
 
 use std::error::Error;
 use std::ffi::c_void;
@@ -41,7 +42,8 @@ unsafe extern "C" fn run_directly(
 fn prepare(folder: &Path, language: &str, is_waiting: bool) -> std::io::Result<LoaderApi> {
     let settings = folder.join("Lightyear Frontier Trainer");
     fs::create_dir_all(&settings)?;
-    let text = format!("[Settings]\r\nLanguage={language}\r\n");
+    let options = "MechSpeed=150\r\nUnlimitedFuel=1\r\n";
+    let text = format!("[Settings]\r\nLanguage={language}\r\n{options}");
     fs::write(settings.join("LFTrainer.ini"), text)?;
     let mut api = LoaderApi::new();
     api.version = LOADER_API_VERSION;
@@ -127,13 +129,16 @@ fn save(window: HWND, file: &Path) -> Result<(), Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
     let [folder, width, height, language, rest @ ..] = &args[..] else {
-        return Err("usage: demo <folder> <width> <height> <language> [waiting]".into());
+        return Err("usage: demo <folder> <width> <height> <language> [waiting|guest]".into());
     };
     let folder = PathBuf::from(folder);
     // SAFETY: No other thread is running yet.
     unsafe { env::set_var("APPDATA", &folder) };
-    let api = Box::leak(Box::new(prepare(&folder, language, !rest.is_empty())?));
-    let setup = Setup { off_screen: true };
+    let api = Box::leak(Box::new(prepare(&folder, language, rest == ["waiting"])?));
+    let setup = Setup {
+        off_screen: true,
+        is_guest: rest == ["guest"],
+    };
     // SAFETY: The interface is never freed.
     if !unsafe { LFTrainerCore::start(api, setup) } {
         return Err("the window did not open".into());

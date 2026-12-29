@@ -1,7 +1,7 @@
 //! The controls of the window. The order of their creation decides where the Tab key goes next.
 
 use std::collections::BTreeSet;
-use std::ptr::null;
+use std::ptr::{null, null_mut};
 
 use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::HINSTANCE;
@@ -15,17 +15,19 @@ use windows_sys::Win32::UI::Controls::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_OWNERDRAW, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CBS_OWNERDRAWFIXED, CreateWindowExW,
-    ES_AUTOHSCROLL, ES_NUMBER, ES_RIGHT, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE,
-    WS_VSCROLL,
+    ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, ES_RIGHT, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
 use super::drawing::on_button;
 use super::editing::{on_amount, on_inventory};
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
+use super::options::{Choice, choices};
 use super::rows::on_table_head;
 use super::sections::Section;
 use super::theme::{self, Theme};
+use crate::game::options::{Factor, Switch};
 use crate::win::common_controls::{DarkLook, set_row_height, subclass, use_dark_look};
 use crate::win::{Combo, List, Window};
 
@@ -34,6 +36,9 @@ const COUNT_DIGITS: usize = 6;
 pub const SHOW_ALL: &str = "Show all items";
 pub const SORT_HINT: &str = "Shift+click a title to sort by several columns";
 const INVENTORY_HINT: &str = "Click an amount to change it. To add an item, search for it.";
+const MONEY_DIGITS: usize = 9;
+/// Such as "× 12.75"
+const FACTOR_LENGTH: usize = 8;
 
 /// The numbers of the controls that send commands.
 pub mod id {
@@ -51,10 +56,18 @@ pub mod id {
     pub const SHOW_ALL: u16 = 113;
     pub const SEARCH: u16 = 114;
     pub const CLEAR: u16 = 118;
+    pub const MONEY: u16 = 120;
+    pub const SET_MONEY: u16 = 121;
     /// The Enter key (`IDOK`)
     pub const ENTER: u16 = 1;
     /// The Escape key (`IDCANCEL`)
     pub const ESCAPE: u16 = 2;
+    /// The first of the switches
+    pub const SWITCH: u16 = 200;
+    /// The first of the fields with factors, and of the buttons next to them
+    pub const FACTOR: u16 = 220;
+    pub const MINUS: u16 = 230;
+    pub const PLUS: u16 = 240;
     /// The first of the title rows
     pub const SECTION: u16 = 250;
 }
@@ -82,8 +95,21 @@ pub struct Controls {
     pub reset: Window,
     pub diagnostics: Window,
     pub reload: Window,
+    /// Tells guests why something is greyed out
+    pub notice: Window,
     /// The title rows of the sections
     pub heads: [Window; Section::COUNT],
+    /// By the numbers of the options
+    pub switches: [Window; Switch::COUNT],
+    pub factor_labels: [Window; Factor::COUNT],
+    pub factors: [Window; Factor::COUNT],
+    pub minus: [Window; Factor::COUNT],
+    pub plus: [Window; Factor::COUNT],
+    pub money_label: Window,
+    pub money: Window,
+    pub set_money: Window,
+    /// Why the money cannot be changed
+    pub world_note: Window,
     pub inventory: List,
     /// Lies on the amount of a row while it is changed
     pub amount: Window,
@@ -178,6 +204,11 @@ impl Builder<'_> {
     /// A button whose text is not translated.
     fn plain_button(&mut self, text: &str, id: u16) -> Window {
         self.owner_drawn(text, WS_TABSTOP, id)
+    }
+
+    /// The Tab key skips it, because the arrow keys do the same in the field.
+    fn step_button(&mut self, text: &str, id: u16) -> Window {
+        self.owner_drawn(text, 0, id)
     }
 
     fn owner_drawn(&mut self, text: &str, style: u32, id: u16) -> Window {
@@ -285,7 +316,47 @@ impl Controls {
             let button = b.button(text, id);
             b.on_background(button)
         });
+        let notice = b.text("", SS_ENDELLIPSIS);
+        b.translated(
+            notice,
+            "You are not the host of this game. The greyed out options only work for the host.",
+        );
         let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
+        let none = Window(null_mut());
+        let mut switches = [none; Switch::COUNT];
+        let mut factor_labels = [none; Factor::COUNT];
+        let mut factors = [none; Factor::COUNT];
+        let (mut minus, mut plus) = (factors, factors);
+        let mut create_choices = |b: &mut Builder, section| {
+            b.section = Some(section);
+            for choice in choices(section) {
+                match *choice {
+                    Choice::Switch(switch) => {
+                        let index = switch as usize;
+                        switches[index] = b.button(switch.title(), id::SWITCH + index as u16);
+                    }
+                    Choice::Factor(factor) => {
+                        let index = factor as usize;
+                        factor_labels[index] = b.hint(factor.title(), SS_ENDELLIPSIS);
+                        let number = index as u16;
+                        minus[index] = b.step_button("−", id::MINUS + number);
+                        let center = ES_CENTER as u32;
+                        factors[index] = b.field("", center, FACTOR_LENGTH, id::FACTOR + number);
+                        plus[index] = b.step_button("+", id::PLUS + number);
+                    }
+                }
+            }
+        };
+        create_choices(&mut b, Section::Player);
+        create_choices(&mut b, Section::Mech);
+        b.section = Some(Section::World);
+        let number = ES_NUMBER as u32;
+        let money_label = b.text("", SS_ENDELLIPSIS);
+        let money = b.field("", number, MONEY_DIGITS, id::MONEY);
+        let set_money = b.button("Set money", id::SET_MONEY);
+        let world_note = b.text("", SS_ENDELLIPSIS);
+        b.groups.muted.extend([money_label, world_note]);
+        create_choices(&mut b, Section::World);
         b.section = Some(Section::Inventory);
         let search = b.field("", 0, 50, id::SEARCH);
         let clear = b.plain_button("×", id::CLEAR);
@@ -307,7 +378,17 @@ impl Controls {
             reset,
             diagnostics,
             reload,
+            notice,
             heads,
+            switches,
+            factor_labels,
+            factors,
+            minus,
+            plus,
+            money_label,
+            money,
+            set_money,
+            world_note,
             inventory,
             amount,
             inventory_hint,

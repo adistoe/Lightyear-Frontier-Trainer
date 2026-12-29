@@ -150,7 +150,7 @@ fn sample() -> (Vec<Item>, Inventory) {
 
 impl Ui {
     /// Finds the inventory in the game, but does not try it forever.
-    fn find_game(&self) -> Option<Game> {
+    pub fn find_game(&self) -> Option<Game> {
         let view = &self.inventory;
         if view.game.get().is_some() || view.attempts.get() >= MOST_ATTEMPTS {
             return view.game.get();

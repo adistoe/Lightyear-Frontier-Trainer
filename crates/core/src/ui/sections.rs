@@ -5,19 +5,37 @@
 pub enum Section {
     Activity,
     Inventory,
+    Player,
+    Mech,
+    World,
 }
 
 impl Section {
-    pub const COUNT: usize = 2;
+    pub const COUNT: usize = 5;
     /// By their numbers
-    pub const ALL: [Self; Self::COUNT] = [Self::Activity, Self::Inventory];
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Activity,
+        Self::Inventory,
+        Self::Player,
+        Self::Mech,
+        Self::World,
+    ];
     /// From top to bottom
-    pub const SHOWN: [Self; Self::COUNT] = [Self::Inventory, Self::Activity];
+    pub const SHOWN: [Self; Self::COUNT] = [
+        Self::Player,
+        Self::Mech,
+        Self::World,
+        Self::Inventory,
+        Self::Activity,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Activity => "Activity",
             Self::Inventory => "Inventory",
+            Self::Player => "Player",
+            Self::Mech => "Mech",
+            Self::World => "World",
         }
     }
 
@@ -29,7 +47,7 @@ impl Section {
     /// Whether it is open the first time.
     pub fn starts_open(self) -> bool {
         match self {
-            Self::Activity | Self::Inventory => true,
+            Self::Activity | Self::Inventory | Self::Player | Self::Mech | Self::World => true,
         }
     }
 }

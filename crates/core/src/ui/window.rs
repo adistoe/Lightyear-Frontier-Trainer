@@ -45,6 +45,7 @@ use super::connection::Connection;
 use super::controls::Controls;
 use super::inventory::InventoryView;
 use super::layout::Layout;
+use super::options::OptionsView;
 use super::sections::Section;
 use super::state::State;
 use super::theme::Theme;
@@ -188,6 +189,7 @@ fn run(instance: HINSTANCE, settings: Settings, setup: Setup, ready: impl FnOnce
     ui.arrange();
     main.start_timer(timer::FIRST, 100);
     main.start_timer(timer::POLL, 500);
+    main.start_timer(timer::FAST, 150);
     ui.show_first();
     drop(ui);
     ready();
@@ -237,7 +239,7 @@ fn window_place(settings: &Settings, theme: &Theme) -> (i32, i32, i32, i32) {
     };
     let (mut width, mut height) = (
         size("WindowW", 1040, LEAST.0),
-        size("WindowH", 660, LEAST.1),
+        size("WindowH", 800, LEAST.1),
     );
     let (mut x, mut y) = window_position().unwrap_or((80, 80));
     if !settings.text("WindowX").is_empty() {
@@ -326,6 +328,7 @@ impl Ui {
             is_new: Cell::new(true),
             connection: Connection::default(),
             inventory: InventoryView::load(&settings),
+            options: OptionsView::load(&settings),
             events: State::default(),
             settings,
             theme,
@@ -428,14 +431,17 @@ impl Ui {
                 self.apply_language();
                 self.is_new.set(false);
                 self.check_connection();
+                self.apply_options();
                 self.refresh_inventory();
             }
             timer::POLL if !self.is_new.get() => {
                 self.check_connection();
+                self.apply_options();
                 if self.layout.is_open(Section::Inventory) && !self.main.is_minimized() {
                     self.refresh_inventory();
                 }
             }
+            timer::FAST if !self.is_new.get() => self.refill_thrusters(),
             _ => {}
         }
     }
@@ -490,6 +496,9 @@ impl Ui {
     }
 
     fn shut_down(&self) {
+        // Otherwise it would be applied when the field is destroyed.
+        self.accept_focused_factor();
+        self.restore_game();
         if let Some(rect) = self.main.normal_rect() {
             set_window_position(rect.left, rect.top);
         }

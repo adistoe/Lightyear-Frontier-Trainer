@@ -37,6 +37,48 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Trainer {0} is connected to the game.",
         "Trainer {0} ist mit dem Spiel verbunden.",
     ),
+    // Options
+    ("Player", "Spieler"),
+    ("Mech", "Mech"),
+    ("World", "Welt"),
+    ("Movement speed:", "Bewegungstempo:"),
+    ("Unlimited jumps", "Unbegrenzte Sprünge"),
+    (
+        "Full jetpack power everywhere",
+        "Überall volle Jetpack-Leistung",
+    ),
+    ("Carrying capacity:", "Tragegewicht:"),
+    ("Unlimited fuel", "Unbegrenzter Treibstoff"),
+    ("Unlimited thrusters", "Unbegrenzte Schubdüsen"),
+    ("Unlimited water", "Unbegrenztes Wasser"),
+    ("Speed of the day:", "Tempo der Tageszeit:"),
+    ("Speed of the game:", "Tempo des Spiels:"),
+    ("Freeze the time of day", "Tageszeit einfrieren"),
+    ("{0}: on", "{0}: ein"),
+    ("{0}: off", "{0}: aus"),
+    ("Money", "Geld"),
+    ("Money: {0}", "Geld: {0}"),
+    ("Set money", "Geld setzen"),
+    (
+        "Load a save to change the money.",
+        "Lade einen Spielstand, um das Geld zu ändern.",
+    ),
+    (
+        "You are not the host of this game. The greyed out options only work for the host.",
+        "Du bist nicht der Host dieses Spiels. Die ausgegrauten Optionen funktionieren nur für den Host.",
+    ),
+    (
+        "Greyed out: only for the host",
+        "Ausgegraut: nur für den Host",
+    ),
+    (
+        "The money cannot be changed right now.",
+        "Das Geld lässt sich gerade nicht ändern.",
+    ),
+    (
+        "This version of the game does not fit the options.",
+        "Diese Version des Spiels passt nicht zu den Optionen.",
+    ),
     // Inventory
     ("Inventory", "Inventar"),
     ("Item", "Gegenstand"),

@@ -219,6 +219,15 @@ impl Engine {
         self.pointer(object + offset::CLASS)
     }
 
+    /// Whether an object belongs to the class of this default object, or to one based on it.
+    pub fn is_like(&self, object: usize, default: usize) -> bool {
+        let class = self.class_of(default);
+        class.is_some()
+            && self
+                .class_of(object)
+                .is_some_and(|of| self.family(of).any(|it| Some(it) == class))
+    }
+
     /// All objects, the oldest first.
     fn objects(&self) -> impl Iterator<Item = usize> {
         let count = self.memory.read::<i32>(self.objects + offset::OBJECT_COUNT);

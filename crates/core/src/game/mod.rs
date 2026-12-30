@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod diagnostics;
 pub mod engine;
+mod hooks;
 pub mod inventory;
 mod memory;
 pub mod options;

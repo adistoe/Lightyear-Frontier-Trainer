@@ -714,7 +714,8 @@ impl Mods {
                 self.apply_to_mech(mech, options, applied);
             }
             let mode = self.static_object(self.functions.game_mode, controller);
-            seeds::set_free(mode.is_some() && options.is_on(Switch::FreeSeeds));
+            let is_on = |switch| mode.is_some() && options.is_on(switch);
+            seeds::set_free(is_on(Switch::FreeSeeds));
             let state = self.static_object(self.functions.game_state, controller)?;
             if let Some(mode) = mode {
                 self.apply_to_world(controller, mode, state, options, applied);

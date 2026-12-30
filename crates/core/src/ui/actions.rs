@@ -66,6 +66,8 @@ pub struct ActionsView {
     pub map: Cell<Option<Map>>,
     /// What the player has set on the map
     pub marks: RefCell<Vec<Mark>>,
+    /// Whether the middle mouse button is held down
+    pub is_middle_down: Cell<bool>,
     pub journey: RefCell<Option<Journey>>,
 }
 
@@ -77,6 +79,7 @@ impl ActionsView {
             places: RefCell::new(load(settings)),
             map: Cell::default(),
             marks: RefCell::default(),
+            is_middle_down: Cell::default(),
             journey: RefCell::default(),
         }
     }

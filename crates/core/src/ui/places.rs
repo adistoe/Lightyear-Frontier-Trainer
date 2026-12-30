@@ -1,9 +1,14 @@
 //! Places that the player saves or marks on the map, and the teleports to them.
 
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MBUTTON};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
 use super::Ui;
 use super::dialog::Suggested;
+use crate::app::game_window;
 use crate::game::actions::{Progress, Spot, Target, Trip};
 use crate::game::map::{Mark, MarkKind};
+use crate::game::options::Switch;
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -240,6 +245,33 @@ impl Ui {
             self.start_journey(Some(place.name), Target::Spot(place.spot));
         } else if let Some(mark) = self.selected_mark() {
             self.start_journey(Some(mark_text(&mark)), Target::Point(mark.point));
+        }
+    }
+
+    /// Teleports the player to where they click on the map of the game with the middle button.
+    pub fn watch_map(&self) {
+        // SAFETY: Has no requirements.
+        let state = unsafe { GetAsyncKeyState(VK_MBUTTON.into()) };
+        let is_down = state < 0;
+        let was_down = self.actions.is_middle_down.replace(is_down);
+        // The lowest bit tells of a click that was shorter than the timer.
+        let is_clicked = !was_down && (is_down || state & 1 != 0);
+        if !is_clicked || !self.options.chosen.get().is_on(Switch::MapTeleport) {
+            return;
+        }
+        // SAFETY: Has no requirements.
+        if game_window() != Some(unsafe { GetForegroundWindow() }) {
+            return;
+        }
+        let Some(map) = self.actions.map.get() else {
+            return;
+        };
+        let Some(point) = map.pointed_at() else {
+            return;
+        };
+        let name = t("Point on the map").to_owned();
+        if self.start_journey(Some(name), Target::Point(point)) && !map.close() {
+            log!("The map could not be closed");
         }
     }
 

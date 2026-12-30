@@ -1,19 +1,27 @@
-//! What the player has marked on the map.
+//! What the player has marked on the map, and where the mouse points on it.
 //!
 //! The map belongs to scripts of the game that are only loaded with a save, so their parts are
 //! looked up when they are needed.
 
 use std::mem::offset_of;
+use std::time::Duration;
 
 use super::actions::spaced;
 use super::engine::{Array, Missing, Name};
 use super::inventory::Game;
 use super::memory::Plain;
+use crate::app::run_on_main_within;
+use crate::log;
 
+const EDIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The start of the name of a waypoint. The number of the player follows.
 const WAYPOINT: &str = "CustomPlayerMarker";
 /// Leads from the game to the marks
 const MARKERS: &str = "GameViewport.World.GameState.BP_MapMarkerComponent";
+/// Leads from the controller to the part of the open menu that shows one of its pages
+const MENU_PAGES: &str = "UINavPC.ActiveWidget.Switcher";
+/// The part of the map that gets the mouse. `MapMouseClickZone` is hidden and never does.
+const MAP_AREA: &str = "Border_1";
 
 /// Something that the player has set on the map.
 #[derive(Clone, Debug, PartialEq)]
@@ -138,6 +146,55 @@ impl Map {
             point: [x, y],
         })
     }
+
+    /// Where the mouse points on the map, `None` if the map is not open or the mouse is elsewhere.
+    /// This is also where the game would set a stamp.
+    pub fn pointed_at(&self) -> Option<[f32; 2]> {
+        let engine = self.game.engine();
+        // SAFETY: Runs on the main thread, and the objects were just looked up. The structures are
+        // those of the functions, and their sizes were checked. The functions only read.
+        let position = run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let controller = self.game.controller()?;
+            let pages = engine.follow(controller, MENU_PAGES).ok()?;
+            let get_page = engine.function::<usize>(pages, "GetActiveWidget").ok()?;
+            let mut page = 0;
+            engine.call(pages, get_page, &mut page).then_some(())?;
+            // Only the map has this function.
+            let get_position = engine
+                .function::<[f32; 3]>(page, "GetWorldLocationFromCursor")
+                .ok()?;
+            let area = engine.follow(page, MAP_AREA).ok()?;
+            let is_hovered = engine.function::<u8>(area, "IsHovered").ok()?;
+            let mut is_inside = 0;
+            engine
+                .call(area, is_hovered, &mut is_inside)
+                .then_some(())?;
+            let mut position = [0.0; 3];
+            engine
+                .call(page, get_position, &mut position)
+                .then_some((is_inside != 0, position))
+        });
+        let (is_inside, [x, y, _]) = position.flatten()?;
+        if !is_inside {
+            log!("Map: the mouse is beside it");
+            return None;
+        }
+        (x.is_finite() && y.is_finite()).then_some([x, y])
+    }
+
+    /// Closes the map, as the game does before a teleport.
+    pub fn close(&self) -> bool {
+        let engine = self.game.engine();
+        // SAFETY: Runs on the main thread, and the object was just looked up. The size of the
+        // parameter was checked.
+        let is_closed = run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let mech = engine.follow(self.game.controller()?, "MechCharacter");
+            let mech = mech.ok()?;
+            let close = engine.function::<u8>(mech, "CloseAllMenus").ok()?;
+            Some(engine.call(mech, close, &mut 1))
+        });
+        is_closed.flatten().unwrap_or(false)
+    }
 }
 
 /// The last part of a tag such as "Map.Marker.OreDeposit".
@@ -173,5 +230,9 @@ mod tests {
         println!("{:?}", map.marks());
         let engine = game.engine();
         engine.follow(map.root, MARKERS).unwrap();
+        let mech = engine.follow(game.controller().unwrap(), "MechCharacter");
+        engine
+            .function::<u8>(mech.unwrap(), "CloseAllMenus")
+            .unwrap();
     }
 }

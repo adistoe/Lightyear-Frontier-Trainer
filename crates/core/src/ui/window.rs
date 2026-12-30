@@ -196,6 +196,7 @@ fn run(instance: HINSTANCE, settings: Settings, setup: Setup, ready: impl FnOnce
     main.start_timer(timer::FIRST, 100);
     main.start_timer(timer::POLL, 500);
     main.start_timer(timer::FAST, 150);
+    main.start_timer(timer::MOUSE, 30);
     ui.show_first();
     drop(ui);
     ready();
@@ -451,6 +452,7 @@ impl Ui {
                     self.refresh_marks();
                 }
             }
+            timer::MOUSE if !self.is_new.get() => self.watch_map(),
             timer::FAST if !self.is_new.get() => {
                 self.refill_thrusters();
                 self.continue_journey();

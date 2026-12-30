@@ -49,10 +49,11 @@ pub enum Switch {
     FreeSeeds,
     FreeDeliveries,
     ToolWear,
+    MapTeleport,
 }
 
 impl Switch {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 17;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -71,6 +72,7 @@ impl Switch {
         Self::FreeSeeds,
         Self::FreeDeliveries,
         Self::ToolWear,
+        Self::MapTeleport,
     ];
 
     pub fn title(self) -> &'static str {
@@ -91,6 +93,7 @@ impl Switch {
             Self::FreeSeeds => "Plant without using up seeds",
             Self::FreeDeliveries => "Send deliveries without items",
             Self::ToolWear => "Tools do not wear out",
+            Self::MapTeleport => "Teleport with a middle click on the map",
         }
     }
 
@@ -100,7 +103,7 @@ impl Switch {
         match self {
             Self::FreezeTime | Self::PlayerGod | Self::MechGod => true,
             Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
-            Self::Jetpack | Self::Jumps | Self::Teleport => false,
+            Self::Jetpack | Self::Jumps | Self::Teleport | Self::MapTeleport => false,
             Self::Fuel | Self::Thrusters | Self::Water | Self::Boost => false,
             Self::Stability | Self::Towing => false,
         }
@@ -125,6 +128,7 @@ impl Switch {
             Self::FreeSeeds => "FreeSeeds",
             Self::FreeDeliveries => "FreeDeliveries",
             Self::ToolWear => "ToolWear",
+            Self::MapTeleport => "MapTeleport",
         }
     }
 }

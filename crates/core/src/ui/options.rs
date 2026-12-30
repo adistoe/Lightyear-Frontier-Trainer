@@ -54,6 +54,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::Jumps),
             Choice::Switch(Switch::Jetpack),
             Choice::Switch(Switch::Teleport),
+            Choice::Switch(Switch::MapTeleport),
             Choice::Factor(Factor::PlayerSpeed),
         ],
         Section::Mech => &[

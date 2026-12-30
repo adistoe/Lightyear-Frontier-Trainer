@@ -49,7 +49,9 @@ pub mod timer {
     pub const POLL: usize = 2;
     /// For what the game uses up quickly
     pub const FAST: usize = 3;
-    pub const ALL: [usize; 3] = [FIRST, POLL, FAST];
+    /// For clicks on the map of the game
+    pub const MOUSE: usize = 4;
+    pub const ALL: [usize; 4] = [FIRST, POLL, FAST, MOUSE];
 }
 
 /// How the window opens. The demo keeps it off the screen, with an example of an inventory.

@@ -3,9 +3,11 @@
 use std::cell::{Cell, RefCell};
 
 use super::Ui;
+use super::places::{Journey, Place, load};
 use crate::game::actions::{Actions, CropWork, Fertilizer, Weather};
 use crate::lang::{t, tf};
 use crate::log;
+use crate::settings::Settings;
 
 /// What a button does. The numbers are only used while the trainer runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,11 +57,23 @@ impl Action {
     }
 }
 
-#[derive(Default)]
 pub struct ActionsView {
     pub game: Cell<Option<Actions>>,
     /// Empty until a save is loaded
     weathers: RefCell<Vec<Weather>>,
+    pub places: RefCell<Vec<Place>>,
+    pub journey: RefCell<Option<Journey>>,
+}
+
+impl ActionsView {
+    pub fn load(settings: &Settings) -> Self {
+        Self {
+            game: Cell::default(),
+            weathers: RefCell::default(),
+            places: RefCell::new(load(settings)),
+            journey: RefCell::default(),
+        }
+    }
 }
 
 impl Ui {

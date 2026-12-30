@@ -40,6 +40,7 @@ const INVENTORY_HINT: &str = "Click an amount to change it. To add an item, sear
 const MONEY_DIGITS: usize = 9;
 /// Such as "× 12.75"
 const FACTOR_LENGTH: usize = 8;
+pub const PLACE_LENGTH: usize = 40;
 
 /// The numbers of the controls that send commands.
 pub mod id {
@@ -59,6 +60,11 @@ pub mod id {
     pub const CLEAR: u16 = 118;
     pub const MONEY: u16 = 120;
     pub const SET_MONEY: u16 = 121;
+    pub const PLACES: u16 = 130;
+    pub const TELEPORT: u16 = 131;
+    pub const DELETE_PLACE: u16 = 132;
+    pub const PLACE_NAME: u16 = 133;
+    pub const SAVE_PLACE: u16 = 134;
     /// The Enter key (`IDOK`)
     pub const ENTER: u16 = 1;
     /// The Escape key (`IDCANCEL`)
@@ -112,6 +118,12 @@ pub struct Controls {
     /// By the numbers of the actions
     pub actions: [Window; Action::COUNT],
     pub lists: [Option<Combo>; Action::COUNT],
+    /// The saved places
+    pub places: Combo,
+    pub teleport: Window,
+    pub delete_place: Window,
+    pub place_name: Window,
+    pub save_place: Window,
     pub money_label: Window,
     pub money: Window,
     pub set_money: Window,
@@ -365,6 +377,11 @@ impl Controls {
             }
         };
         create_choices(&mut b, Section::Player);
+        let places = b.combo(id::PLACES);
+        let teleport = b.button("Teleport", id::TELEPORT);
+        let delete_place = b.button("Delete", id::DELETE_PLACE);
+        let place_name = b.field("", 0, PLACE_LENGTH, id::PLACE_NAME);
+        let save_place = b.button("Save this place", id::SAVE_PLACE);
         create_choices(&mut b, Section::Mech);
         create_choices(&mut b, Section::Farm);
         create_choices(&mut b, Section::World);
@@ -404,6 +421,11 @@ impl Controls {
             plus,
             actions,
             lists,
+            places,
+            teleport,
+            delete_place,
+            place_name,
+            save_place,
             money_label,
             money,
             set_money,

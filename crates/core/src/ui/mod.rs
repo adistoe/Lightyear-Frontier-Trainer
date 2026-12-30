@@ -13,6 +13,7 @@ mod language;
 pub(crate) mod layout;
 mod options;
 mod panel;
+mod places;
 mod rows;
 mod sections;
 mod sorting;

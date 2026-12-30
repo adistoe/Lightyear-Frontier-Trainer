@@ -146,6 +146,21 @@ pub const TEXTS: &[(&str, &str)] = &[
         "This version of the game does not fit the actions.",
         "Diese Version des Spiels passt nicht zu den Aktionen.",
     ),
+    // Places
+    ("Teleport", "Teleportieren"),
+    ("Delete", "Löschen"),
+    ("Name of the place", "Name des Orts"),
+    ("Save this place", "Diesen Ort speichern"),
+    ("Place {0}", "Ort {0}"),
+    ("Place saved: {0}", "Ort gespeichert: {0}"),
+    ("Delete place", "Ort löschen"),
+    ("Delete the place {0}?", "Den Ort {0} löschen?"),
+    ("Teleport: {0} …", "Teleport: {0} …"),
+    ("You have arrived: {0}", "Du bist angekommen: {0}"),
+    (
+        "The teleport did not work.",
+        "Der Teleport hat nicht geklappt.",
+    ),
     ("This is not possible right now.", "Das geht gerade nicht."),
     (
         "This is not possible while the mech is docked.",

@@ -3,6 +3,7 @@
 use trainer_common::wide::from_wide;
 use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 
+use super::places::PLACE_HINT;
 use super::{TITLE, Ui};
 use crate::app::VERSION;
 use crate::lang::{self, LANGUAGES, t};
@@ -46,7 +47,9 @@ impl Ui {
         }
         self.show_inventory_titles();
         controls.search.set_hint(t("Search item"));
+        controls.place_name.set_hint(t(PLACE_HINT));
         self.show_action_lists();
+        self.show_places(controls.places.selected().unwrap_or(0));
         self.show_weight();
         self.show_money();
         self.show_options();

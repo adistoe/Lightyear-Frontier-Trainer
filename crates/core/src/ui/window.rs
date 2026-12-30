@@ -330,7 +330,7 @@ impl Ui {
             connection: Connection::default(),
             inventory: InventoryView::load(&settings),
             options: OptionsView::load(&settings),
-            actions: ActionsView::default(),
+            actions: ActionsView::load(&settings),
             events: State::default(),
             settings,
             theme,
@@ -443,7 +443,10 @@ impl Ui {
                     self.refresh_inventory();
                 }
             }
-            timer::FAST if !self.is_new.get() => self.refill_thrusters(),
+            timer::FAST if !self.is_new.get() => {
+                self.refill_thrusters();
+                self.continue_journey();
+            }
             _ => {}
         }
     }

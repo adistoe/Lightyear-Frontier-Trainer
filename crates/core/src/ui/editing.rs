@@ -276,6 +276,8 @@ impl Ui {
             self.edit_amount(0);
         } else if controls.money.has_focus() {
             self.set_money();
+        } else if controls.place_name.has_focus() {
+            self.save_place();
         }
     }
 

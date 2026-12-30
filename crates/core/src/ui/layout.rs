@@ -221,7 +221,8 @@ impl<'a> Arrangement<'a> {
         if self.ui.layout.is_open(section) {
             let top = y + self.s(HEAD + PADDING);
             let end = match section {
-                Section::Player | Section::Mech | Section::Farm => self.choices(top, section),
+                Section::Player => self.player(top),
+                Section::Mech | Section::Farm => self.choices(top, section),
                 Section::World => self.world(top),
                 Section::Inventory => self.inventory(top),
                 Section::Activity => self.activity(top, log_height),
@@ -302,6 +303,35 @@ impl<'a> Arrangement<'a> {
             }
             x += needed + between;
         }
+        y + row
+    }
+
+    /// The options, and the saved places below. In a narrow window, a new place gets its own row.
+    fn player(&self, y: i32) -> i32 {
+        let controls = &self.ui.controls;
+        let (left, width) = self.inside();
+        let (row, gap, near) = (self.s(ROW), self.s(8), self.s(4));
+        let y = self.choices(y, Section::Player) + gap;
+        let button = |text| self.ui.text_width(t(text)) + self.s(28);
+        let (list, field) = (self.s(220), self.s(200));
+        let (teleport, delete, save) = (
+            button("Teleport"),
+            button("Delete"),
+            button("Save this place"),
+        );
+        self.put(controls.places.0, left, y, list, self.s(OPEN_LIST));
+        let x = left + list + near;
+        self.put(controls.teleport, x, y, teleport, row);
+        let x = x + teleport + near;
+        self.put(controls.delete_place, x, y, delete, row);
+        let x = x + delete + self.s(24);
+        let (x, y) = if x + field + near + save > left + width {
+            (left, y + row + gap)
+        } else {
+            (x, y)
+        };
+        self.put_field(controls.place_name, x, y, field);
+        self.put(controls.save_place, x + field + near, y, save, row);
         y + row
     }
 

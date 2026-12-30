@@ -30,6 +30,7 @@ is a fan project and has no connection to the developer or publisher of the game
   - God mode: the mech and its tools take no damage. What is already damaged stays so until you repair it.
   - Unlimited fuel, thrusters and water.
   - Unlimited forward jumps: while the mech runs, the jump is ready again at once, without 2 seconds of run-up.
+  - The tools of the mech do not wear out. The other parts still take damage, unless you use the god mode.
   - The mech does not tip over: it gets up by itself from any angle.
   - Full speed with a trailer, no matter how heavy it is.
   - A higher movement speed, for walking and surfing. Wheels and treads keep their speed.
@@ -38,9 +39,10 @@ is a fan project and has no connection to the developer or publisher of the game
   - Repair the mech and all installed tools with one click, without a repair kit.
   - Set the mech upright where it is, if it lies on its side.
 - **Farm** has the options for your crops and buildings. When you play together, they apply to everyone.
-  - Build and craft for free.
+  - Build and craft for free. This makes deliveries free as well.
   - Plant without using up seeds. You need at least one. A seed that has no room is not dropped either, so
     you always keep the same number.
+  - Send deliveries without having or using up the items, while building and crafting keep their costs.
   - A higher harvest from crops, and a higher yield of resources.
   - Water, grow or fertilize all crops with one click. For the fertilizer, choose its type first.
 - **World** has the money, the time and the weather. When you play together, they apply to everyone.
@@ -50,7 +52,7 @@ is a fan project and has no connection to the developer or publisher of the game
   - Choose the weather. It lasts for about one day of the game. The names are those that the game uses
     internally.
   - Set the money.
-- When you play together, only the host can use the god modes and change the farm and the world. For guests they are
+- When you play together, only the host can use the god modes, protect the tools and change the farm and the world. For guests they are
   greyed out; everything else also works as a guest.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.

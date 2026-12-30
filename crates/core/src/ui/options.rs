@@ -9,7 +9,7 @@ use super::sections::Section;
 use crate::app::is_in_game;
 use crate::game::actions::Actions;
 use crate::game::options::{Applied, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World};
-use crate::game::seeds;
+use crate::game::{deliveries, seeds};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -72,6 +72,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
         Section::Farm => &[
             Choice::Switch(Switch::FreeCosts),
             Choice::Switch(Switch::FreeSeeds),
+            Choice::Switch(Switch::FreeDeliveries),
             Choice::Factor(Factor::CropYield),
             Choice::Factor(Factor::ResourceYield),
             Choice::Action(Action::Water),
@@ -174,8 +175,13 @@ impl Ui {
             Ok(mods) => {
                 log!("Options found");
                 view.mods.set(Some(mods));
-                if let Err(missing) = seeds::find(game.engine()) {
-                    log!("Seeds: {missing} not found");
+                for (name, result) in [
+                    ("Seeds", seeds::find(game.engine())),
+                    ("Deliveries", deliveries::find(game.engine())),
+                ] {
+                    if let Err(missing) = result {
+                        log!("{name}: {missing} not found");
+                    }
                 }
                 match Actions::find(game) {
                     Ok(actions) => self.actions.game.set(Some(actions)),

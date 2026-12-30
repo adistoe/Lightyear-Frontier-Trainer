@@ -52,7 +52,7 @@ use super::state::State;
 use super::theme::Theme;
 use super::{Setup, TITLE, UI, Ui, dialog, panel, timer, with_ui};
 use crate::app::{game_window, is_in_game, set_window_position, window_position};
-use crate::game::seeds;
+use crate::game::{deliveries, seeds};
 use crate::log;
 use crate::settings::Settings;
 use crate::win::Window;
@@ -124,6 +124,7 @@ pub fn close() -> bool {
     }
     // Otherwise the game would call code that is gone.
     seeds::set_free(false);
+    deliveries::set_free(false);
     log!("Mod unloaded");
     true
 }

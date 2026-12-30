@@ -8,7 +8,7 @@ use super::engine::Engine;
 use super::inventory::{Game, module};
 use super::memory::Memory;
 use super::options::{Applied, Factor, Mods, Options, Switch};
-use super::seeds;
+use super::{deliveries, seeds};
 use crate::app::{VERSION, game_window, run_on_main_within};
 use crate::win::Window;
 
@@ -149,8 +149,13 @@ fn write_options(f: &mut dyn Write, options: &Options, applied: &Applied) -> io:
     if !replaced.is_empty() {
         writeln!(f, "Replaced in the game:")?;
     }
-    if seeds::is_free() {
-        writeln!(f, "Functions for the seeds: replaced")?;
+    for (name, is_replaced) in [
+        ("seeds", seeds::is_free()),
+        ("deliveries", deliveries::is_free()),
+    ] {
+        if is_replaced {
+            writeln!(f, "Functions for the {name}: replaced")?;
+        }
     }
     for line in replaced {
         writeln!(f, "  {line}")?;

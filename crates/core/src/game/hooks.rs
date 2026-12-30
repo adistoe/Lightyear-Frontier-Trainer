@@ -6,7 +6,7 @@ use std::mem::transmute;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::engine::{Engine, Missing};
-use super::memory::Memory;
+use super::memory::{Memory, Plain};
 
 /// Code of a function in the engine: the object, the call and the place for the result
 pub type Native = unsafe extern "system" fn(usize, usize, *mut c_void);
@@ -14,6 +14,8 @@ pub type Native = unsafe extern "system" fn(usize, usize, *mut c_void);
 // A call
 /// The next step of the script that calls, 0 if the game calls directly
 const SCRIPT: usize = 0x20;
+/// The parameters of a direct call
+const PARAMETERS: usize = 0x28;
 
 struct Hook {
     /// The place of the pointer to the code
@@ -98,6 +100,13 @@ pub fn is_direct(call: usize) -> bool {
     Memory::own().read::<usize>(call + SCRIPT) == Some(0)
 }
 
+/// The first parameter of a direct call.
+pub fn first_parameter<T: Plain>(call: usize) -> Option<T> {
+    let memory = Memory::own();
+    let parameters = memory.read::<usize>(call + PARAMETERS)?;
+    is_direct(call).then(|| memory.read(parameters)).flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,10 +136,12 @@ mod tests {
     }
 
     #[test]
-    fn scripts_do_not_call_directly() {
+    fn only_direct_calls_have_parameters() {
+        let parameters = [7_usize];
         let mut call = [0_usize; 6];
-        assert!(is_direct(call.as_ptr() as usize));
+        call[PARAMETERS / 8] = parameters.as_ptr() as usize;
+        assert_eq!(first_parameter::<usize>(call.as_ptr() as usize), Some(7));
         call[SCRIPT / 8] = 1;
-        assert!(!is_direct(call.as_ptr() as usize));
+        assert_eq!(first_parameter::<usize>(call.as_ptr() as usize), None);
     }
 }

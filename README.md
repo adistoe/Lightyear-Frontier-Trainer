@@ -4,7 +4,8 @@ An unofficial trainer for the game **Lightyear Frontier**. It opens its own wind
 game. The window is available in English and German.
 
 It shows your inventory and changes it: add items, delete them and set their amounts. It also has options
-for the player, the mech and the world, such as unlimited fuel, faster movement or a frozen time of day.
+for the player, the mech, the farm and the world, such as unlimited fuel, faster movement, saved places to
+teleport to or free building.
 
 No files in the game folder are changed, and the trainer can be updated while the game is running. This
 is a fan project and has no connection to the developer or publisher of the game.
@@ -22,21 +23,36 @@ is a fan project and has no connection to the developer or publisher of the game
   - Full jetpack power everywhere. The jetpack needs no fuel, but usually only has its full power at home.
   - Unlimited teleports home with the map, instead of one per day.
   - A higher movement speed.
+  - Save the place where you are and teleport back to it later. In the mech, the mech comes along; on foot, it
+    stays where it is. The teleport follows the rules of the game: not while the mech is docked, in a vault,
+    with too much weight, with a large item in your hands or with a trailer.
 - **Mech** has the options for your mech:
   - God mode: the mech and its tools take no damage. What is already damaged stays so until you repair it.
   - Unlimited fuel, thrusters and water.
   - Unlimited forward jumps: while the mech runs, the jump is ready again at once, without 2 seconds of run-up.
-  - A higher movement speed, for walking and surfing. Wheels, treads and flight keep their speed.
+  - The mech does not tip over: it gets up by itself from any angle.
+  - Full speed with a trailer, no matter how heavy it is.
+  - A higher movement speed, for walking and surfing. Wheels and treads keep their speed.
+  - A higher flight speed, for legs that can fly.
   - A higher carrying capacity. The inventory has no other limit than the weight.
   - Repair the mech and all installed tools with one click, without a repair kit.
-- **World** has the money and the time. When you play together, they apply to everyone.
+  - Set the mech upright where it is, if it lies on its side.
+- **Farm** has the options for your crops and buildings. When you play together, they apply to everyone.
+  - Build and craft for free.
+  - Plant without using up seeds. You need at least one. A seed that has no room is not dropped either, so
+    you always keep the same number.
+  - A higher harvest from crops, and a higher yield of resources.
+  - Water, grow or fertilize all crops with one click. For the fertilizer, choose its type first.
+- **World** has the money, the time and the weather. When you play together, they apply to everyone.
   - Freeze the time of day.
   - The speed of the day only changes how fast the clock of the game runs.
   - The speed of the game changes everything, including movements and the clock.
+  - Choose the weather. It lasts for about one day of the game. The names are those that the game uses
+    internally.
   - Set the money.
-- When you play together, only the host can use the god modes and change the world. For guests they are
+- When you play together, only the host can use the god modes and change the farm and the world. For guests they are
   greyed out; everything else also works as a guest.
-- Speeds and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
+- Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you
   switch them off or close the trainer.
@@ -76,7 +92,7 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window without the game for the screenshot:
 
 ```powershell
-cargo run --example demo -- <existing folder> 1024 1028 en
+cargo run --example demo -- <existing folder> 1024 1240 en
 ```
 
 ### Tests and static analysis
@@ -93,7 +109,7 @@ cargo clippy --workspace --all-targets
 cargo fmt --all
 ```
 
-Two more tests look for everything the trainer needs in the running game with a loaded save. They only read:
+A few more tests look for everything the trainer needs in the running game with a loaded save. They only read:
 
 ```powershell
 cargo test -p trainer-core --lib running_game -- --ignored --nocapture

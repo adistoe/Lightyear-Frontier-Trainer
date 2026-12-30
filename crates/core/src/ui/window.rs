@@ -447,6 +447,9 @@ impl Ui {
                 if self.layout.is_open(Section::Inventory) && !self.main.is_minimized() {
                     self.refresh_inventory();
                 }
+                if self.layout.is_open(Section::Player) && !self.main.is_minimized() {
+                    self.refresh_marks();
+                }
             }
             timer::FAST if !self.is_new.get() => {
                 self.refill_thrusters();

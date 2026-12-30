@@ -156,6 +156,13 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Diese Version des Spiels passt nicht zu den Aktionen.",
     ),
     // Places
+    ("Map: {0}", "Karte: {0}"),
+    ("Waypoint", "Wegpunkt"),
+    ("Stamp", "Stempel"),
+    (
+        "There is no ground at this place. You are taken back.",
+        "An diesem Ort gibt es keinen Boden. Du wirst zurückgebracht.",
+    ),
     ("Teleport", "Teleportieren"),
     ("Delete", "Löschen"),
     ("Name of the place", "Name des Orts"),

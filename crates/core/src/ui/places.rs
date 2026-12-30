@@ -1,8 +1,9 @@
-//! Places that the player saves and goes back to.
+//! Places that the player saves or marks on the map, and the teleports to them.
 
 use super::Ui;
 use super::dialog::Suggested;
-use crate::game::actions::{Progress, Spot, Trip};
+use crate::game::actions::{Progress, Spot, Target, Trip};
+use crate::game::map::{Mark, MarkKind};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -17,10 +18,25 @@ pub struct Place {
     spot: Spot,
 }
 
-/// A teleport with the name of its target.
+/// A teleport with the name of its target. The way back from a failed one has no name.
 pub struct Journey {
-    name: String,
+    name: Option<String>,
     trip: Trip,
+}
+
+fn mark_text(mark: &Mark) -> String {
+    let name = match &mark.kind {
+        MarkKind::Waypoint => t("Waypoint"),
+        MarkKind::Stamp(name) if name.is_empty() => t("Stamp"),
+        MarkKind::Stamp(name) => name,
+    };
+    tf("Map: {0}", &[&name])
+}
+
+/// Where a mark is in a new list. A waypoint can move, and stamps can have the same name.
+fn find_mark(marks: &[Mark], wanted: &Mark) -> Option<usize> {
+    let same = marks.iter().position(|mark| mark == wanted);
+    same.or_else(|| marks.iter().position(|mark| mark.kind == wanted.kind))
 }
 
 impl Place {
@@ -109,16 +125,51 @@ fn insert(places: &mut Vec<Place>, place: Place) -> Option<usize> {
 }
 
 impl Ui {
-    /// Fills the list of places and chooses one.
+    /// Fills the list with the places and the marks below, and chooses one.
     pub fn show_places(&self, selected: usize) {
         let controls = &self.controls;
-        let places = self.actions.places.borrow();
-        let names = places.iter().map(|place| place.name.as_str());
-        let last = places.len().saturating_sub(1);
-        controls.places.fill(names, selected.min(last));
-        for control in [controls.places.0, controls.teleport, controls.delete_place] {
-            control.enable(!places.is_empty());
+        let names: Vec<String> = {
+            let (places, marks) = (self.actions.places.borrow(), self.actions.marks.borrow());
+            let places = places.iter().map(|place| place.name.clone());
+            places.chain(marks.iter().map(mark_text)).collect()
+        };
+        let last = names.len().saturating_sub(1);
+        for control in [controls.places.0, controls.teleport] {
+            control.enable(!names.is_empty());
         }
+        controls.places.fill(names, selected.min(last));
+        self.on_place_chosen();
+    }
+
+    /// Marks can only be deleted on the map.
+    pub fn on_place_chosen(&self) {
+        let is_place = self.selected_place().is_some();
+        self.controls.delete_place.enable(is_place);
+    }
+
+    /// Follows the changes on the map.
+    pub fn refresh_marks(&self) {
+        let Some(map) = self.actions.map.get().filter(|_| self.is_ready()) else {
+            return;
+        };
+        let list = self.controls.places;
+        if list.is_open() {
+            return;
+        }
+        let marks = map.marks();
+        if *self.actions.marks.borrow() == marks {
+            return;
+        }
+        let selected = {
+            let places = self.actions.places.borrow().len();
+            let selected = list.selected().unwrap_or(0);
+            let old = self.actions.marks.borrow();
+            let mark = selected.checked_sub(places).and_then(|it| old.get(it));
+            let new = mark.and_then(|mark| find_mark(&marks, mark));
+            new.map_or(selected, |index| places + index)
+        };
+        self.actions.marks.replace(marks);
+        self.show_places(selected);
     }
 
     fn selected_place(&self) -> Option<(usize, Place)> {
@@ -178,27 +229,42 @@ impl Ui {
         self.show_places(index);
     }
 
+    fn selected_mark(&self) -> Option<Mark> {
+        let index = self.controls.places.selected()?;
+        let index = index.checked_sub(self.actions.places.borrow().len())?;
+        self.actions.marks.borrow().get(index).cloned()
+    }
+
     pub fn teleport(&self) {
-        let Some((_, place)) = self.selected_place() else {
-            return;
-        };
+        if let Some((_, place)) = self.selected_place() {
+            self.start_journey(Some(place.name), Target::Spot(place.spot));
+        } else if let Some(mark) = self.selected_mark() {
+            self.start_journey(Some(mark_text(&mark)), Target::Point(mark.point));
+        }
+    }
+
+    /// Returns whether the teleport has started.
+    fn start_journey(&self, name: Option<String>, target: Target) -> bool {
         if self.actions.journey.borrow().is_some() {
-            return;
+            return false;
         }
         let Some(actions) = self.actions.game.get() else {
             self.report(t("This is not possible right now."));
-            return;
+            return false;
         };
-        match actions.depart(place.spot) {
+        match actions.depart(target) {
             Ok(trip) => {
-                log!("Teleport started");
-                self.report(&tf("Teleport: {0} …", &[&place.name]));
-                let name = place.name;
+                log!("Teleport started: {target:?}");
+                if let Some(name) = &name {
+                    self.report(&tf("Teleport: {0} …", &[name]));
+                }
                 self.actions.journey.replace(Some(Journey { name, trip }));
+                true
             }
             Err(obstacle) => {
                 log!("Teleport: {obstacle:?}");
                 self.report(t(obstacle.text()));
+                false
             }
         }
     }
@@ -215,7 +281,14 @@ impl Ui {
             }
             Progress::Arrived => {
                 log!("Teleport done");
-                self.report(&tf("You have arrived: {0}", &[&journey.name]));
+                if let Some(name) = &journey.name {
+                    self.report(&tf("You have arrived: {0}", &[name]));
+                }
+            }
+            Progress::NoGround(origin) => {
+                log!("Teleport: no ground");
+                self.report(t("There is no ground at this place. You are taken back."));
+                self.start_journey(None, Target::Spot(origin));
             }
             Progress::Failed => {
                 log!("Teleport failed");
@@ -266,6 +339,20 @@ mod tests {
         for text in ["", "1 2 3", "1 2 x 4 0 a", "NaN 2 3 4 0 a", "1 2 3 4 0 %G1"] {
             assert_eq!(Place::from_text(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn marks_are_found_again() {
+        let mark = |kind, x| Mark {
+            kind,
+            point: [x, 0.0],
+        };
+        let stamp = |x| mark(MarkKind::Stamp("Ore".to_owned()), x);
+        let marks = [mark(MarkKind::Waypoint, 1.0), stamp(2.0), stamp(3.0)];
+        assert_eq!(find_mark(&marks, &mark(MarkKind::Waypoint, 9.0)), Some(0));
+        assert_eq!(find_mark(&marks, &stamp(3.0)), Some(2));
+        assert_eq!(find_mark(&marks, &stamp(4.0)), Some(1));
+        assert_eq!(find_mark(&marks[..1], &stamp(2.0)), None);
     }
 
     #[test]

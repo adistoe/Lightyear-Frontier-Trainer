@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use super::Ui;
 use super::places::{Journey, Place, load};
 use crate::game::actions::{Actions, CropWork, Fertilizer, Weather};
+use crate::game::map::{Map, Mark};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -62,6 +63,9 @@ pub struct ActionsView {
     /// Empty until a save is loaded
     weathers: RefCell<Vec<Weather>>,
     pub places: RefCell<Vec<Place>>,
+    pub map: Cell<Option<Map>>,
+    /// What the player has set on the map
+    pub marks: RefCell<Vec<Mark>>,
     pub journey: RefCell<Option<Journey>>,
 }
 
@@ -71,6 +75,8 @@ impl ActionsView {
             game: Cell::default(),
             weathers: RefCell::default(),
             places: RefCell::new(load(settings)),
+            map: Cell::default(),
+            marks: RefCell::default(),
             journey: RefCell::default(),
         }
     }

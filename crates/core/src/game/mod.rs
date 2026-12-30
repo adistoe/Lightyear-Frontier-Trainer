@@ -6,6 +6,7 @@ pub mod diagnostics;
 pub mod engine;
 mod hooks;
 pub mod inventory;
+pub mod map;
 mod memory;
 pub mod options;
 pub mod seeds;

@@ -8,6 +8,7 @@ use super::inventory::parse_count;
 use super::sections::Section;
 use crate::app::is_in_game;
 use crate::game::actions::Actions;
+use crate::game::map::Map;
 use crate::game::options::{Applied, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World};
 use crate::game::{deliveries, seeds, wear};
 use crate::lang::{t, tf};
@@ -184,6 +185,10 @@ impl Ui {
                     if let Err(missing) = result {
                         log!("{name}: {missing} not found");
                     }
+                }
+                match Map::find(game) {
+                    Ok(map) => self.actions.map.set(Some(map)),
+                    Err(missing) => log!("Map: {missing} not found"),
                 }
                 match Actions::find(game) {
                     Ok(actions) => self.actions.game.set(Some(actions)),

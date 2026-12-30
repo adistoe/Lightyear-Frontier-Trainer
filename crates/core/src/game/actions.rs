@@ -1,4 +1,6 @@
 //! What the player starts with a click: teleports, the crops, the weather and setting up the mech.
+//!
+//! A teleport to a point on the map only knows its height once the game has loaded the ground there.
 
 use std::time::{Duration, Instant};
 
@@ -19,6 +21,10 @@ const MOST_TRIP: Duration = Duration::from_secs(60);
 const LIFT: f32 = 20.0;
 /// The center of the mech is higher than that of the player
 const MECH_LIFT: f32 = 300.0;
+/// The center of the player above the ground
+const PLAYER_CENTER: f32 = 100.0;
+/// Between these heights, the ground is searched from the top
+const GROUND_RANGE: (f32, f32) = (93_950.0, -50_000.0);
 /// The mech needs room to turn around
 const UPRIGHT_LIFT: f32 = 200.0;
 /// How long a chosen weather lasts, in hours of the game
@@ -124,10 +130,31 @@ impl Spot {
     }
 }
 
+/// Where a teleport goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Target {
+    Spot(Spot),
+    /// On the ground, at a point of the map
+    Point([f32; 2]),
+}
+
+/// Whether the height of the target is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ground {
+    Known,
+    /// The ground was not found yet
+    Wanted,
+    /// It is searched again until the arrival, because the game may have shown a rough version
+    Found,
+}
+
 /// A teleport that is under way.
 #[derive(Clone, Copy, Debug)]
 pub struct Trip {
     spot: Spot,
+    ground: Ground,
+    /// Where the player was before
+    origin: Spot,
     in_mech: bool,
     start: Instant,
     /// What the player saw before
@@ -136,20 +163,43 @@ pub struct Trip {
     is_away: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Progress {
     Underway,
     Arrived,
+    /// There is no ground at the target. The player has to go back to where they were.
+    NoGround(Spot),
     Failed,
 }
 
 impl Trip {
+    /// Uses the ground that was found below the target.
+    fn land_on(&mut self, height: Option<f32>) {
+        if let Some(height) = height.filter(|_| self.ground != Ground::Known) {
+            self.spot.position[2] = height + PLAYER_CENTER;
+            self.ground = Ground::Found;
+        }
+    }
+
+    /// Where the player or the mech waits during the teleport.
+    fn stop(&self) -> Spot {
+        if self.ground == Ground::Wanted {
+            self.origin
+        } else {
+            self.spot
+        }
+    }
+
     /// The next step, by whether the game shows the target now.
     fn advance(&mut self, sees_target: bool, passed: Duration) -> Progress {
         self.is_away |= sees_target;
         let most = if self.is_away { MOST_TRIP } else { MOST_FADE };
         if self.is_away && !sees_target {
-            Progress::Arrived
+            if self.ground == Ground::Wanted {
+                Progress::NoGround(self.origin)
+            } else {
+                Progress::Arrived
+            }
         } else if passed > most {
             Progress::Failed
         } else {
@@ -193,6 +243,36 @@ struct MovePawn {
     is_safe: u8,
 }
 
+/// `LineTraceSingleForObjects`
+#[repr(C)]
+struct FindHit {
+    context: usize,
+    start: [f32; 3],
+    end: [f32; 3],
+    /// What can be hit
+    kinds: Array,
+    is_exact: u8,
+    ignored: Array,
+    drawing: u8,
+    hit: Hit,
+    ignores_self: u8,
+    colors: [[f32; 4]; 2],
+    draw_time: f32,
+    is_hit: u8,
+}
+
+/// `FHitResult`
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Hit {
+    face_time_distance: [u32; 3],
+    location: [f32; 3],
+    rest: [u32; 28],
+}
+
+/// `ObjectTypeQuery1`: everything that does not move
+const STATIC_OBJECTS: [u8; 1] = [0];
+
 #[repr(C)]
 struct FertilizeCrops {
     player: usize,
@@ -232,6 +312,7 @@ struct Functions {
     move_pawn: Function<MovePawn>,
     obstacle: Function<GetReason>,
     start_teleport: Function<StartTeleport>,
+    find_hit: Function<FindHit>,
     weathers: Function<Array>,
     weather: Function<Name>,
     set_weather: Function<SetWeather>,
@@ -247,6 +328,7 @@ pub struct Actions {
     // Default objects, on which static functions are called
     statics: usize,
     library: usize,
+    system: usize,
     offsets: Offsets,
     functions: Functions,
 }
@@ -255,9 +337,10 @@ impl Actions {
     /// Finds everything in the running game. Takes some time, but not on its main thread.
     pub fn find(game: Game) -> Result<Self, Missing> {
         let engine = game.engine();
-        let [statics, library, controller, state, crops] = engine.find_objects([
+        let [statics, library, system, controller, state, crops] = engine.find_objects([
             "Default__GameplayStatics",
             "Default__MiscFunctionLibrary",
+            "Default__KismetSystemLibrary",
             "Default__FarMechPlayerController",
             "Default__FarMechGameStateBase",
             "Default__CropManager",
@@ -270,6 +353,7 @@ impl Actions {
             game,
             statics,
             library,
+            system,
             offsets: Offsets {
                 player: property(controller, "FarmerCharacter")?,
                 mech: property(controller, "MechCharacter")?,
@@ -285,6 +369,7 @@ impl Actions {
                 move_pawn: engine.function(controller, "Server_MovePawn")?,
                 obstacle: engine.function(library, "IsValidTeleportState")?,
                 start_teleport: engine.function(library, "TeleportWithFadeAndStream")?,
+                find_hit: engine.function(system, "LineTraceSingleForObjects")?,
                 weathers: engine.function(library, "GetWeatherNames")?,
                 weather: engine.function(state, "GetCurrentWeatherName")?,
                 set_weather: engine.function(state, "SetWeather")?,
@@ -378,35 +463,84 @@ impl Actions {
         spot.unwrap_or(Err(Obstacle::Unknown))
     }
 
+    /// The height of the ground, `None` where the game has not loaded it.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with an existing controller.
+    unsafe fn ground(&self, context: usize, [x, y]: [f32; 2]) -> Option<f32> {
+        let (top, bottom) = GROUND_RANGE;
+        let parameters = FindHit {
+            context,
+            start: [x, y, top],
+            end: [x, y, bottom],
+            kinds: Array::of(&STATIC_OBJECTS),
+            is_exact: 0,
+            ignored: Array::default(),
+            drawing: 0,
+            hit: Hit {
+                face_time_distance: [0; 3],
+                location: [0.0; 3],
+                rest: [0; 28],
+            },
+            ignores_self: 1,
+            colors: [[0.0; 4]; 2],
+            draw_time: 0.0,
+            is_hit: 0,
+        };
+        // SAFETY: Passed on to the caller. The lists are only read.
+        let result = unsafe { self.call(self.system, self.functions.find_hit, parameters) }?;
+        let height = result.hit.location[2];
+        (result.is_hit != 0 && height.is_finite()).then_some(height)
+    }
+
     /// Starts a teleport of the player, or of the mech with the player in it. `travel` has to
     /// follow.
-    pub fn depart(&self, spot: Spot) -> Result<Trip, Obstacle> {
+    pub fn depart(&self, target: Target) -> Result<Trip, Obstacle> {
         // SAFETY: Runs on the main thread, and the objects were just looked up.
         let trip = run_on_main_within(EDIT_TIMEOUT, || unsafe {
             let controller = self.game.controller().ok_or(Obstacle::Unknown)?;
             if let Some(obstacle) = self.obstacle(controller) {
                 return Err(obstacle);
             }
-            let (_, in_mech) = self.pawn(controller).ok_or(Obstacle::Unknown)?;
+            let (pawn, in_mech) = self.pawn(controller).ok_or(Obstacle::Unknown)?;
+            let origin = self.spot_of(pawn, in_mech).ok_or(Obstacle::Unknown)?;
+            let (spot, ground) = match target {
+                Target::Spot(spot) => (spot, Ground::Known),
+                Target::Point([x, y]) => {
+                    let spot = Spot {
+                        position: [x, y, origin.position[2]],
+                        yaw: origin.yaw,
+                        in_mech: false,
+                    };
+                    (spot, Ground::Wanted)
+                }
+            };
             let functions = &self.functions;
             let view = self
                 .call(controller, functions.view, 0)
                 .ok_or(Obstacle::Unknown)?;
+            let mut trip = Trip {
+                spot,
+                ground,
+                origin,
+                in_mech,
+                start: Instant::now(),
+                view,
+                is_away: false,
+            };
+            if let Target::Point(point) = target {
+                trip.land_on(self.ground(controller, point));
+            }
             let parameters = StartTeleport {
                 context: controller,
-                position: spot.target(in_mech),
+                position: trip.spot.target(in_mech),
                 fade: FADE,
                 callback: NO_CALLBACK,
             };
             self.call(self.library, functions.start_teleport, parameters)
                 .ok_or(Obstacle::Unknown)?;
-            Ok(Trip {
-                spot,
-                in_mech,
-                start: Instant::now(),
-                view,
-                is_away: false,
-            })
+            Ok(trip)
         });
         trip.unwrap_or(Err(Obstacle::Unknown))
     }
@@ -423,8 +557,13 @@ impl Actions {
                 .map(|offset| engine.pointer(controller + offset));
             let is_elsewhere = view != 0 && view != trip.view && !own.contains(&Some(view));
             if is_elsewhere {
-                let position = trip.spot.target(trip.in_mech);
-                self.move_pawn(controller, position, trip.spot.yaw, trip.in_mech, true);
+                if trip.ground != Ground::Known {
+                    let [x, y, _] = trip.spot.position;
+                    trip.land_on(self.ground(controller, [x, y]));
+                }
+                let stop = trip.stop();
+                let position = stop.target(trip.in_mech);
+                self.move_pawn(controller, position, stop.yaw, trip.in_mech, true);
             }
             Some(is_elsewhere)
         });
@@ -551,7 +690,7 @@ impl Actions {
 }
 
 /// Separates the words of an internal name such as "HeavyRain" or "Heavy_Rain".
-fn spaced(name: &str) -> String {
+pub fn spaced(name: &str) -> String {
     let mut text = String::with_capacity(name.len() + 4);
     let mut was_small = false;
     for c in name.chars() {
@@ -587,6 +726,12 @@ mod tests {
         assert_eq!(size_of::<MovePawn>(), 28);
         assert_eq!(offset_of!(MovePawn, rotation), 0xC);
         assert_eq!(offset_of!(MovePawn, pawn), 0x18);
+        assert_eq!(size_of::<Hit>(), 0x88);
+        assert_eq!(offset_of!(FindHit, kinds), 0x20);
+        assert_eq!(offset_of!(FindHit, ignored), 0x38);
+        assert_eq!(offset_of!(FindHit, hit), 0x4C);
+        assert_eq!(offset_of!(FindHit, colors), 0xD8);
+        assert_eq!(offset_of!(FindHit, is_hit), 0xFC);
         assert_eq!(size_of::<FertilizeCrops>(), 16);
         assert_eq!(offset_of!(FertilizeCrops, level), 9);
         assert_eq!(size_of::<SetWeather>(), 20);
@@ -604,15 +749,49 @@ mod tests {
         assert_eq!(spot.target(true), [1.0, 2.0, 3.0 + LIFT]);
     }
 
-    #[test]
-    fn trips_end() {
-        let new = Trip {
+    fn trip(ground: Ground) -> Trip {
+        Trip {
             spot: SPOT,
+            ground,
+            origin: Spot {
+                position: [7.0, 8.0, 9.0],
+                ..SPOT
+            },
             in_mech: false,
             start: Instant::now(),
             view: 0,
             is_away: false,
-        };
+        }
+    }
+
+    #[test]
+    fn trips_to_the_map_need_ground() {
+        let second = Duration::from_secs(1);
+        let mut trip = trip(Ground::Wanted);
+        trip.land_on(None);
+        trip.advance(true, second);
+        assert_eq!(trip.stop(), trip.origin);
+        let progress = { trip }.advance(false, second);
+        assert_eq!(progress, Progress::NoGround(trip.origin));
+        trip.land_on(Some(50.0));
+        assert_eq!(trip.stop().position, [1.0, 2.0, 50.0 + PLAYER_CENTER]);
+        // The better version of the ground
+        trip.land_on(Some(60.0));
+        trip.land_on(None);
+        assert_eq!(trip.stop().position, [1.0, 2.0, 60.0 + PLAYER_CENTER]);
+        assert_eq!(trip.advance(false, second), Progress::Arrived);
+    }
+
+    #[test]
+    fn saved_places_keep_their_height() {
+        let mut trip = trip(Ground::Known);
+        trip.land_on(Some(50.0));
+        assert_eq!(trip.stop(), SPOT);
+    }
+
+    #[test]
+    fn trips_end() {
+        let new = trip(Ground::Known);
         let second = Duration::from_secs(1);
         let mut trip = new;
         assert_eq!(trip.advance(false, second), Progress::Underway);

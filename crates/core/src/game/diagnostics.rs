@@ -17,7 +17,7 @@ const ENGINE: &str = "++UE";
 
 /// The objects that the trainer uses, by the properties that lead to them from the `GameEngine`.
 /// This way the file also helps when an update of the game has changed what the trainer needs.
-const OBJECTS: [(&str, &str); 12] = [
+const OBJECTS: [(&str, &str); 13] = [
     ("Controller", "GameInstance.LocalPlayers.PlayerController"),
     (
         "Player state",
@@ -52,6 +52,7 @@ const OBJECTS: [(&str, &str); 12] = [
         "GameInstance.LocalPlayers.PlayerController.MechCharacter.Inventory",
     ),
     ("Game state", "GameViewport.World.GameState"),
+    ("Map", "GameViewport.World.GameState.BP_MapMarkerComponent"),
     // Only the host has these.
     ("Game mode", "GameViewport.World.AuthorityGameMode"),
     ("Clock", "GameViewport.World.AuthorityGameMode.TimeManager"),

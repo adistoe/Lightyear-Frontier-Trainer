@@ -46,6 +46,7 @@ impl Ui {
         }
         self.show_inventory_titles();
         controls.search.set_hint(t("Search item"));
+        self.show_action_lists();
         self.show_weight();
         self.show_money();
         self.show_options();

@@ -20,6 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{PCWSTR, w};
 
+use super::actions::Action;
 use super::drawing::on_button;
 use super::editing::{on_amount, on_inventory};
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
@@ -58,7 +59,6 @@ pub mod id {
     pub const CLEAR: u16 = 118;
     pub const MONEY: u16 = 120;
     pub const SET_MONEY: u16 = 121;
-    pub const REPAIR: u16 = 122;
     /// The Enter key (`IDOK`)
     pub const ENTER: u16 = 1;
     /// The Escape key (`IDCANCEL`)
@@ -71,6 +71,9 @@ pub mod id {
     pub const PLUS: u16 = 240;
     /// The first of the title rows
     pub const SECTION: u16 = 250;
+    /// The first of the buttons with actions, and of the lists next to them
+    pub const ACTION: u16 = 260;
+    pub const LIST: u16 = 270;
 }
 
 /// Controls that are treated alike.
@@ -106,7 +109,9 @@ pub struct Controls {
     pub factors: [Window; Factor::COUNT],
     pub minus: [Window; Factor::COUNT],
     pub plus: [Window; Factor::COUNT],
-    pub repair: Window,
+    /// By the numbers of the actions
+    pub actions: [Window; Action::COUNT],
+    pub lists: [Option<Combo>; Action::COUNT],
     pub money_label: Window,
     pub money: Window,
     pub set_money: Window,
@@ -329,7 +334,8 @@ impl Controls {
         let mut factor_labels = [none; Factor::COUNT];
         let mut factors = [none; Factor::COUNT];
         let (mut minus, mut plus) = (factors, factors);
-        let mut repair = none;
+        let mut actions = [none; Action::COUNT];
+        let mut lists = [None; Action::COUNT];
         let mut create_choices = |b: &mut Builder, section| {
             b.section = Some(section);
             for choice in choices(section) {
@@ -338,7 +344,14 @@ impl Controls {
                         let index = switch as usize;
                         switches[index] = b.button(switch.title(), id::SWITCH + index as u16);
                     }
-                    Choice::Repair => repair = b.button(choice.title(), id::REPAIR),
+                    Choice::Action(action) => {
+                        let index = action as usize;
+                        let number = index as u16;
+                        if action.has_list() {
+                            lists[index] = Some(b.combo(id::LIST + number));
+                        }
+                        actions[index] = b.button(action.title(), id::ACTION + number);
+                    }
                     Choice::Factor(factor) => {
                         let index = factor as usize;
                         factor_labels[index] = b.hint(factor.title(), SS_ENDELLIPSIS);
@@ -389,7 +402,8 @@ impl Controls {
             factors,
             minus,
             plus,
-            repair,
+            actions,
+            lists,
             money_label,
             money,
             set_money,

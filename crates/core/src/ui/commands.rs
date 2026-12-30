@@ -6,6 +6,7 @@ use std::io::BufWriter;
 use windows_sys::Win32::UI::WindowsAndMessaging::{CBN_SELCHANGE, EN_CHANGE, EN_KILLFOCUS};
 
 use super::Ui;
+use super::actions::Action;
 use super::controls::id;
 use super::dialog::Suggested;
 use super::sections::Section;
@@ -38,6 +39,10 @@ impl Ui {
             }
             return;
         }
+        if let Some(action) = choice_of(id, id::ACTION, &Action::ALL) {
+            self.run_action(action);
+            return;
+        }
         for (first, steps) in [(id::MINUS, -1), (id::PLUS, 1)] {
             if let Some(factor) = choice_of(id, first, &Factor::ALL) {
                 self.step_factor(factor, steps);
@@ -59,7 +64,6 @@ impl Ui {
             id::AMOUNT if event == EN_KILLFOCUS => self.tell_amount_left(),
             id::AMOUNT_LEFT => self.on_amount_left(),
             id::SET_MONEY => self.set_money(),
-            id::REPAIR => self.repair_mech(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             _ => {}
         }

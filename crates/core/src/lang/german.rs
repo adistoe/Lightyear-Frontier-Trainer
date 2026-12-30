@@ -108,6 +108,69 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Flight speed:", "Flugtempo:"),
     ("Harvest from crops:", "Ernteertrag:"),
     ("Yield of resources:", "Rohstoffertrag:"),
+    // Actions
+    ("Set the mech upright", "Mech aufrichten"),
+    (
+        "The mech stands upright again.",
+        "Der Mech steht wieder aufrecht.",
+    ),
+    ("Water all crops", "Alle Pflanzen giessen"),
+    ("Let all crops grow", "Alle Pflanzen wachsen lassen"),
+    ("Fertilize all crops", "Alle Pflanzen düngen"),
+    ("Nitrogenic", "Stickstoff"),
+    ("Phosphoric", "Phosphor"),
+    ("Potassic", "Kalium"),
+    (
+        "The game waters all crops.",
+        "Das Spiel giesst alle Pflanzen.",
+    ),
+    (
+        "The game lets all crops grow.",
+        "Das Spiel lässt alle Pflanzen wachsen.",
+    ),
+    (
+        "The game fertilizes all crops.",
+        "Das Spiel düngt alle Pflanzen.",
+    ),
+    (
+        "The crops cannot be changed right now.",
+        "Die Pflanzen lassen sich gerade nicht ändern.",
+    ),
+    ("Set weather", "Wetter setzen"),
+    ("The weather changes: {0}", "Das Wetter ändert sich: {0}"),
+    (
+        "The weather cannot be changed right now.",
+        "Das Wetter lässt sich gerade nicht ändern.",
+    ),
+    (
+        "This version of the game does not fit the actions.",
+        "Diese Version des Spiels passt nicht zu den Aktionen.",
+    ),
+    ("This is not possible right now.", "Das geht gerade nicht."),
+    (
+        "This is not possible while the mech is docked.",
+        "Das geht nicht, solange der Mech angedockt ist.",
+    ),
+    (
+        "This is not possible in a vault.",
+        "Das geht nicht in einer Vault.",
+    ),
+    (
+        "This is not possible during the intro.",
+        "Das geht nicht während des Intros.",
+    ),
+    (
+        "This is not possible while you carry too much.",
+        "Das geht nicht, solange du zu viel trägst.",
+    ),
+    (
+        "This is not possible while you hold a large item.",
+        "Das geht nicht, solange du einen grossen Gegenstand hältst.",
+    ),
+    (
+        "This is not possible while you tow a trailer.",
+        "Das geht nicht, solange du einen Anhänger ziehst.",
+    ),
     // Inventory
     ("Inventory", "Inventar"),
     ("Item", "Gegenstand"),

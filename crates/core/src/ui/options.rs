@@ -3,9 +3,11 @@
 use std::cell::{Cell, RefCell};
 
 use super::Ui;
+use super::actions::Action;
 use super::inventory::parse_count;
 use super::sections::Section;
 use crate::app::is_in_game;
+use crate::game::actions::Actions;
 use crate::game::options::{Applied, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World};
 use crate::lang::{t, tf};
 use crate::log;
@@ -20,8 +22,8 @@ const MOST_ATTEMPTS: u32 = 5;
 pub enum Choice {
     Factor(Factor),
     Switch(Switch),
-    /// The button that repairs the mech
-    Repair,
+    /// A button, for some with a list before it
+    Action(Action),
 }
 
 impl Choice {
@@ -29,7 +31,7 @@ impl Choice {
         match self {
             Self::Factor(factor) => factor.title(),
             Self::Switch(switch) => switch.title(),
-            Self::Repair => "Repair the mech and its tools",
+            Self::Action(action) => action.title(),
         }
     }
 
@@ -37,7 +39,7 @@ impl Choice {
         match self {
             Self::Factor(factor) => factor.is_host_only(),
             Self::Switch(switch) => switch.is_host_only(),
-            Self::Repair => false,
+            Self::Action(action) => action.is_host_only(),
         }
     }
 }
@@ -63,17 +65,22 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Factor(Factor::MechSpeed),
             Choice::Factor(Factor::FlightSpeed),
             Choice::Factor(Factor::Capacity),
-            Choice::Repair,
+            Choice::Action(Action::Repair),
+            Choice::Action(Action::Upright),
         ],
         Section::Farm => &[
             Choice::Switch(Switch::FreeCosts),
             Choice::Factor(Factor::CropYield),
             Choice::Factor(Factor::ResourceYield),
+            Choice::Action(Action::Water),
+            Choice::Action(Action::Grow),
+            Choice::Action(Action::Fertilize),
         ],
         Section::World => &[
             Choice::Switch(Switch::FreezeTime),
             Choice::Factor(Factor::DaySpeed),
             Choice::Factor(Factor::GameSpeed),
+            Choice::Action(Action::Weather),
         ],
         Section::Activity | Section::Inventory => &[],
     }
@@ -165,6 +172,13 @@ impl Ui {
             Ok(mods) => {
                 log!("Options found");
                 view.mods.set(Some(mods));
+                match Actions::find(game) {
+                    Ok(actions) => self.actions.game.set(Some(actions)),
+                    Err(missing) => {
+                        log!("Actions: {missing} not found");
+                        self.report(t("This version of the game does not fit the actions."));
+                    }
+                }
             }
             Err(missing) => {
                 log!("Options: {missing} not found");
@@ -227,6 +241,9 @@ impl Ui {
             return;
         }
         self.show_money();
+        if world.is_some() {
+            self.find_weathers();
+        }
         if self.options.is_guest() != was_guest {
             self.lock_host_only();
         }
@@ -248,6 +265,13 @@ impl Ui {
                 control.enable(is_host);
             }
             controls.factor_labels[index].invalidate();
+        }
+        for action in Action::ALL.into_iter().filter(|it| it.is_host_only()) {
+            let index = action as usize;
+            controls.actions[index].enable(is_host);
+            if let Some(list) = controls.lists[index] {
+                list.0.enable(is_host);
+            }
         }
         controls.money_label.invalidate();
         for head in controls.heads {
@@ -439,6 +463,10 @@ mod tests {
         }
         for factor in Factor::ALL {
             let is_same = |choice: &&Choice| matches!(choice, Choice::Factor(f) if *f == factor);
+            assert_eq!(shown.iter().filter(is_same).count(), 1);
+        }
+        for action in Action::ALL {
+            let is_same = |choice: &&Choice| matches!(choice, Choice::Action(a) if *a == action);
             assert_eq!(shown.iter().filter(is_same).count(), 1);
         }
     }

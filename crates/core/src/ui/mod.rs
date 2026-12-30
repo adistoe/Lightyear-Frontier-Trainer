@@ -1,5 +1,6 @@
 //! The window.
 
+mod actions;
 mod commands;
 mod connection;
 pub(crate) mod controls;
@@ -28,6 +29,7 @@ use windows_sys::Win32::Foundation::HINSTANCE;
 
 use crate::settings::Settings;
 use crate::win::Window;
+use actions::ActionsView;
 use connection::Connection;
 use controls::Controls;
 use dialog::Dialog;
@@ -80,6 +82,7 @@ pub struct Ui {
     pub connection: Connection,
     pub inventory: InventoryView,
     pub options: OptionsView,
+    pub actions: ActionsView,
     pub events: State<VecDeque<String>>,
 }
 

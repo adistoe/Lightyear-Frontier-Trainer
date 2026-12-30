@@ -68,6 +68,8 @@ pub const HEAD: i32 = 32;
 /// The height of a button
 const ROW: i32 = 28;
 const TEXT: i32 = 18;
+/// The height of a drop-down list with its open part
+const OPEN_LIST: i32 = 300;
 /// The height of the table with the inventory
 const INVENTORY: i32 = 288;
 /// The least height of the table with the events
@@ -191,7 +193,7 @@ impl<'a> Arrangement<'a> {
             self.hide(controls.language_label);
         }
         // The height includes the open list.
-        self.put(controls.language.0, x, y, language, self.s(300));
+        self.put(controls.language.0, x, y, language, self.s(OPEN_LIST));
         x += language;
         for (button, width) in buttons {
             self.put(button, x + gap, y, self.s(width), row);
@@ -263,11 +265,13 @@ impl<'a> Arrangement<'a> {
                 field + 2 * (row + near),
                 self.ui.switch_indent() + self.s(6),
             );
+            let list = self.s(150);
             let needed = text
                 + match choice {
                     Choice::Factor(_) => gap + stepper,
                     Choice::Switch(_) => box_width,
-                    Choice::Repair => 2 * self.s(12),
+                    Choice::Action(action) if action.has_list() => list + near + 2 * self.s(12),
+                    Choice::Action(_) => 2 * self.s(12),
                 };
             if x > left && x + needed > left + width {
                 (x, y) = (left, y + row + gap);
@@ -283,7 +287,15 @@ impl<'a> Arrangement<'a> {
                     let plus = x + stepper - row;
                     self.put(controls.plus[index], plus, y, row, row);
                 }
-                Choice::Repair => self.put(controls.repair, x, y, needed, row),
+                Choice::Action(action) => {
+                    let index = action as usize;
+                    let mut button = x;
+                    if let Some(combo) = controls.lists[index] {
+                        self.put(combo.0, x, y, list, self.s(OPEN_LIST));
+                        button += list + near;
+                    }
+                    self.put(controls.actions[index], button, y, x + needed - button, row);
+                }
                 Choice::Switch(switch) => {
                     self.put(controls.switches[switch as usize], x, y, needed, row);
                 }

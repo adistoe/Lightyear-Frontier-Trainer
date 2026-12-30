@@ -41,6 +41,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{PCWSTR, w};
 
+use super::actions::ActionsView;
 use super::connection::Connection;
 use super::controls::Controls;
 use super::inventory::InventoryView;
@@ -329,6 +330,7 @@ impl Ui {
             connection: Connection::default(),
             inventory: InventoryView::load(&settings),
             options: OptionsView::load(&settings),
+            actions: ActionsView::default(),
             events: State::default(),
             settings,
             theme,

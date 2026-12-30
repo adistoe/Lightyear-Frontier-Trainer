@@ -648,5 +648,6 @@ mod tests {
         let controller = game.controller().expect("no save is loaded");
         let pawn = actions.pawn(controller);
         println!("in the mech: {:?}", pawn.map(|(_, in_mech)| in_mech));
+        super::super::seeds::find(game.engine()).unwrap();
     }
 }

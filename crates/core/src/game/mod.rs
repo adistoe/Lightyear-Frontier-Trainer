@@ -6,4 +6,5 @@ pub mod engine;
 pub mod inventory;
 mod memory;
 pub mod options;
+pub mod seeds;
 mod structure;

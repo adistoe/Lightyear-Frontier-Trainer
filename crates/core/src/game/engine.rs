@@ -327,6 +327,21 @@ impl Engine {
         })
     }
 
+    /// Where the pointer to the code of a function is, and the code itself.
+    pub fn native(&self, object: usize, name: Missing) -> Result<(usize, usize), Missing> {
+        let class = self.class_of(object).ok_or(name)?;
+        let function = self
+            .family(class)
+            .flat_map(|class| self.functions(class))
+            .find(|&function| self.is_named(function + offset::NAME, name))
+            .ok_or(name)?;
+        let place = function + offset::CODE;
+        self.pointer(place)
+            .filter(|address| (self.code.0..self.code.1).contains(address))
+            .map(|code| (place, code))
+            .ok_or(name)
+    }
+
     /// Where the value is that a simple function returns, for values that are not a property.
     pub fn returned_float(&self, object: usize, name: Missing) -> Result<usize, Missing> {
         const LENGTH: usize = 0x40;

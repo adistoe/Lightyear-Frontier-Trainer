@@ -105,6 +105,10 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Free building and crafting",
         "Kostenlos bauen und herstellen",
     ),
+    (
+        "Plant without using up seeds",
+        "Pflanzen ohne Samenverbrauch",
+    ),
     ("Flight speed:", "Flugtempo:"),
     ("Harvest from crops:", "Ernteertrag:"),
     ("Yield of resources:", "Rohstoffertrag:"),

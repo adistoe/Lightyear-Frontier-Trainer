@@ -98,6 +98,16 @@ pub const TEXTS: &[(&str, &str)] = &[
         "This version of the game does not fit the options.",
         "Diese Version des Spiels passt nicht zu den Optionen.",
     ),
+    ("Farm", "Farm"),
+    ("The mech does not tip over", "Der Mech kippt nicht um"),
+    ("Full speed with a trailer", "Volles Tempo mit Anhänger"),
+    (
+        "Free building and crafting",
+        "Kostenlos bauen und herstellen",
+    ),
+    ("Flight speed:", "Flugtempo:"),
+    ("Harvest from crops:", "Ernteertrag:"),
+    ("Yield of resources:", "Rohstoffertrag:"),
     // Inventory
     ("Inventory", "Inventar"),
     ("Item", "Gegenstand"),

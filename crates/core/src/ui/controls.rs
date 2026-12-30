@@ -353,6 +353,7 @@ impl Controls {
         };
         create_choices(&mut b, Section::Player);
         create_choices(&mut b, Section::Mech);
+        create_choices(&mut b, Section::Farm);
         create_choices(&mut b, Section::World);
         let number = ES_NUMBER as u32;
         let money_label = b.text("", SS_ENDELLIPSIS);

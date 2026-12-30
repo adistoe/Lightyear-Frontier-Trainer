@@ -275,10 +275,15 @@ impl Game {
     /// The controller of the player at this computer, `None` while the game is loading.
     pub fn controller(&self) -> Option<usize> {
         let (engine, offsets) = (&self.engine, &self.offsets);
-        let instance = engine.pointer(self.root + offsets.game_instance)?;
+        let instance = self.instance()?;
         let players = engine.memory.read::<Array>(instance + offsets.players)?;
         let player = *engine.items::<usize>(players)?.first()?;
         engine.pointer(player + offsets.controller)
+    }
+
+    /// What the game keeps from its start to its end.
+    pub fn instance(&self) -> Option<usize> {
+        self.engine.pointer(self.root + self.offsets.game_instance)
     }
 
     pub fn engine(&self) -> &Engine {

@@ -58,9 +58,17 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::Thrusters),
             Choice::Switch(Switch::Boost),
             Choice::Switch(Switch::Water),
+            Choice::Switch(Switch::Stability),
+            Choice::Switch(Switch::Towing),
             Choice::Factor(Factor::MechSpeed),
+            Choice::Factor(Factor::FlightSpeed),
             Choice::Factor(Factor::Capacity),
             Choice::Repair,
+        ],
+        Section::Farm => &[
+            Choice::Switch(Switch::FreeCosts),
+            Choice::Factor(Factor::CropYield),
+            Choice::Factor(Factor::ResourceYield),
         ],
         Section::World => &[
             Choice::Switch(Switch::FreezeTime),
@@ -349,7 +357,8 @@ impl Ui {
             self.change_options(options);
             let section = match factor {
                 Factor::PlayerSpeed => Section::Player,
-                Factor::MechSpeed | Factor::Capacity => Section::Mech,
+                Factor::MechSpeed | Factor::FlightSpeed | Factor::Capacity => Section::Mech,
+                Factor::CropYield | Factor::ResourceYield => Section::Farm,
                 Factor::DaySpeed | Factor::GameSpeed => Section::World,
             };
             self.status(&format!(

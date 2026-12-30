@@ -3,6 +3,7 @@
 //! The game may replace a value at any time, for example after an upgrade or when a save is loaded.
 //! Every option is therefore applied again and again, and the original value is kept for later.
 
+use std::collections::HashMap;
 use std::fmt::Display;
 use std::time::Duration;
 
@@ -22,6 +23,8 @@ const NEVER: i32 = -1;
 const FULL_CHARGE: f32 = 2.0;
 /// The mech only charges the jump when it is this much faster than walking
 const CHARGING_SPEED: f32 = 1.3;
+/// More than the mech can tip over, in degrees
+const ANY_TILT: f32 = 720.0;
 /// The largest capacity in grams, far from the limits of the number
 const MOST_CAPACITY: f64 = 1e9;
 pub const MOST_MONEY: i32 = 999_999_999;
@@ -39,10 +42,13 @@ pub enum Switch {
     MechGod,
     Teleport,
     Boost,
+    Stability,
+    Towing,
+    FreeCosts,
 }
 
 impl Switch {
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 13;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -55,6 +61,9 @@ impl Switch {
         Self::MechGod,
         Self::Teleport,
         Self::Boost,
+        Self::Stability,
+        Self::Towing,
+        Self::FreeCosts,
     ];
 
     pub fn title(self) -> &'static str {
@@ -69,6 +78,9 @@ impl Switch {
             Self::MechGod => "God mode for the mech",
             Self::Teleport => "Unlimited teleports home",
             Self::Boost => "Unlimited forward jumps",
+            Self::Stability => "The mech does not tip over",
+            Self::Towing => "Full speed with a trailer",
+            Self::FreeCosts => "Free building and crafting",
         }
     }
 
@@ -77,8 +89,10 @@ impl Switch {
     pub fn is_host_only(self) -> bool {
         match self {
             Self::FreezeTime | Self::PlayerGod | Self::MechGod => true,
+            Self::FreeCosts => true,
             Self::Jetpack | Self::Jumps | Self::Teleport => false,
             Self::Fuel | Self::Thrusters | Self::Water | Self::Boost => false,
+            Self::Stability | Self::Towing => false,
         }
     }
 
@@ -95,6 +109,9 @@ impl Switch {
             Self::MechGod => "MechGodMode",
             Self::Teleport => "UnlimitedTeleports",
             Self::Boost => "UnlimitedForwardJumps",
+            Self::Stability => "StableMech",
+            Self::Towing => "FastTowing",
+            Self::FreeCosts => "FreeCosts",
         }
     }
 }
@@ -107,13 +124,16 @@ pub enum Factor {
     Capacity,
     DaySpeed,
     GameSpeed,
+    FlightSpeed,
+    CropYield,
+    ResourceYield,
 }
 
 /// Leaves a value as it is
 pub const NORMAL: i32 = 100;
 
 impl Factor {
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 8;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::PlayerSpeed,
@@ -121,6 +141,9 @@ impl Factor {
         Self::Capacity,
         Self::DaySpeed,
         Self::GameSpeed,
+        Self::FlightSpeed,
+        Self::CropYield,
+        Self::ResourceYield,
     ];
 
     pub fn title(self) -> &'static str {
@@ -129,6 +152,9 @@ impl Factor {
             Self::Capacity => "Carrying capacity:",
             Self::DaySpeed => "Speed of the day:",
             Self::GameSpeed => "Speed of the game:",
+            Self::FlightSpeed => "Flight speed:",
+            Self::CropYield => "Harvest from crops:",
+            Self::ResourceYield => "Yield of resources:",
         }
     }
 
@@ -136,8 +162,8 @@ impl Factor {
     /// mech.
     pub fn is_host_only(self) -> bool {
         match self {
-            Self::DaySpeed | Self::GameSpeed => true,
-            Self::PlayerSpeed | Self::MechSpeed | Self::Capacity => false,
+            Self::DaySpeed | Self::GameSpeed | Self::CropYield | Self::ResourceYield => true,
+            Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::Capacity => false,
         }
     }
 
@@ -149,13 +175,17 @@ impl Factor {
             Self::Capacity => "Capacity",
             Self::DaySpeed => "DaySpeed",
             Self::GameSpeed => "GameSpeed",
+            Self::FlightSpeed => "FlightSpeed",
+            Self::CropYield => "CropYield",
+            Self::ResourceYield => "ResourceYield",
         }
     }
 
     /// The least and the most that can be chosen, in percent
     pub fn range(self) -> (i32, i32) {
         match self {
-            Self::PlayerSpeed | Self::MechSpeed | Self::GameSpeed => (10, 1000),
+            Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::GameSpeed => (10, 1000),
+            Self::CropYield | Self::ResourceYield => (NORMAL, 10_000),
             Self::Capacity => (NORMAL, 100_000),
             Self::DaySpeed => (10, 2000),
         }
@@ -164,7 +194,7 @@ impl Factor {
     /// How much one click changes, in percent
     pub fn step(self) -> i32 {
         match self {
-            Self::Capacity => 100,
+            Self::Capacity | Self::CropYield | Self::ResourceYield => 100,
             _ => 10,
         }
     }
@@ -282,6 +312,12 @@ pub struct Applied {
     paused: Slot<u8>,
     day_speed: Slot<f32>,
     game_speed: Slot<f32>,
+    stable_tilt: Slot<f32>,
+    towing: [Slot<f32>; TOWING.len()],
+    /// By the leg modules, because the player can change them and come back to an earlier one
+    flight: HashMap<usize, [Slot<f32>; FLIGHT.len()]>,
+    free_costs: Slot<u8>,
+    yields: [Slot<f32>; YIELDS.len()],
     /// The tanks that are endless
     fuel: Option<usize>,
     water: Option<usize>,
@@ -313,6 +349,19 @@ impl Applied {
         add(&mut lines, "Time paused", &self.paused);
         add(&mut lines, "Speed of the day", &self.day_speed);
         add(&mut lines, "Speed of the game", &self.game_speed);
+        add(&mut lines, "Stable tilt", &self.stable_tilt);
+        for (name, slot) in TOWING.iter().zip(&self.towing) {
+            add(&mut lines, &format!("Mech {name}"), slot);
+        }
+        for slots in self.flight.values() {
+            for (name, slot) in FLIGHT.iter().zip(slots) {
+                add(&mut lines, &format!("Legs {name}"), slot);
+            }
+        }
+        add(&mut lines, "Free costs", &self.free_costs);
+        for (name, slot) in YIELDS.iter().zip(&self.yields) {
+            add(&mut lines, name, slot);
+        }
         for (name, object) in [
             ("Jetpack", self.jetpack),
             ("Endless fuel", self.fuel),
@@ -361,6 +410,19 @@ const MECH_SPEEDS: [Missing; 4] = [
     "MaintainedSurfSpeed",
 ];
 
+/// How much a trailer slows down the mech
+const TOWING: [Missing; 2] = [
+    "BipedalTowingSpeedReductionStrength",
+    "WheeledTowingSpeedReductionStrength",
+];
+/// The top speed is the sum of the first two. The thrust reaches it.
+const FLIGHT: [Missing; 3] = [
+    "MaxFlightForwardSpeed",
+    "FlightThrustMaxSpeedBonus",
+    "FlightThrustStrength",
+];
+const YIELDS: [Missing; 2] = ["DebugCropYieldMultiplier", "DebugResourceYieldMultiplier"];
+
 #[derive(Clone, Copy)]
 struct Offsets {
     // Controller
@@ -392,6 +454,13 @@ struct Offsets {
     /// Multiplies all damage to the modules, which include the tools
     mech_damage: usize,
     mech_speeds: [usize; MECH_SPEEDS.len()],
+    /// The mech gets up by itself up to this angle
+    stable_tilt: usize,
+    towing: [usize; TOWING.len()],
+    // Leg module
+    flight: [usize; FLIGHT.len()],
+    // Game instance
+    yields: [usize; YIELDS.len()],
     // Game mode and state
     clock: usize,
     clock_speed: usize,
@@ -400,6 +469,7 @@ struct Offsets {
     is_in_vault: usize,
     base_day_speed: usize,
     day_speed: usize,
+    free_costs: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -417,6 +487,12 @@ struct Functions {
     /// Repairs all installed modules, which include the tools
     repair: Function<()>,
     set_money: Function<i32>,
+    game_instance: Function<GetObject>,
+    leg_module: Function<usize>,
+    /// Static, on a trailer
+    towed_trailer: Function<GetObject>,
+    /// Calculates again how much the trailer slows down the mech
+    refresh_trailer: Function<()>,
 }
 
 /// Access to what the options change.
@@ -425,6 +501,9 @@ pub struct Mods {
     game: Game,
     /// The default object on which static functions are called
     statics: usize,
+    trailers: usize,
+    /// The class of the leg modules that can fly
+    flight_class: usize,
     offsets: Offsets,
     functions: Functions,
 }
@@ -451,6 +530,11 @@ impl Mods {
             "Default__SimpleTimeManager",
             "Default__FarMechPlayerState",
         ])?;
+        let [instance, legs, trailers] = engine.find_objects([
+            "Default__FarMechGameInstance",
+            "Default__FlightLegModule",
+            "Default__Trailer",
+        ])?;
         let property = |object, name| {
             let class = engine.class_of(object).ok_or("class")?;
             engine.property(class, name)
@@ -458,6 +542,8 @@ impl Mods {
         Ok(Self {
             game,
             statics,
+            trailers,
+            flight_class: engine.class_of(legs).ok_or("class")?,
             offsets: Offsets {
                 player: property(controller, "FarmerCharacter")?,
                 mech: property(controller, "MechCharacter")?,
@@ -479,6 +565,10 @@ impl Mods {
                 is_endless: property(tank, "bIsInfinite")?,
                 mech_damage: property(mech, "GameSettingDamageScale")?,
                 mech_speeds: properties(engine, mech_movement, MECH_SPEEDS)?,
+                stable_tilt: property(mech_movement, "MaxStableTiltDegrees")?,
+                towing: properties(engine, mech, TOWING)?,
+                flight: properties(engine, legs, FLIGHT)?,
+                yields: properties(engine, instance, YIELDS)?,
                 clock: property(mode, "TimeManager")?,
                 clock_speed: property(clock, "TimeDilation")?,
                 money: property(state, "Money")?,
@@ -486,6 +576,7 @@ impl Mods {
                 is_in_vault: property(state, "bIsInVault")?,
                 base_day_speed: property(state, "BaseGameDateTimeDilation")?,
                 day_speed: property(state, "GameDateTimeDilation")?,
+                free_costs: property(state, "bDebugAreCostsFree")?,
             },
             functions: Functions {
                 game_mode: engine.function(statics, "GetGameMode")?,
@@ -499,6 +590,10 @@ impl Mods {
                 set_capacity: engine.function(inventory, "Server_SetMaxWeight")?,
                 repair: engine.function(mech, "Server_RepairFully")?,
                 set_money: engine.function(state, "Server_SetMoney")?,
+                game_instance: engine.function(statics, "GetGameInstance")?,
+                leg_module: engine.function(mech, "GetEquippedLegModule")?,
+                towed_trailer: engine.function(trailers, "FindTrailerConnectedToMech")?,
+                refresh_trailer: engine.function(trailers, "OnRep_FrontBackConnections")?,
             },
         })
     }
@@ -550,7 +645,7 @@ impl Mods {
         self.game.engine().memory.read(address)
     }
 
-    /// Replaces a value of an object.
+    /// Replaces a value of an object. Returns whether it has changed.
     ///
     /// # Safety
     ///
@@ -560,13 +655,12 @@ impl Mods {
         slot: &mut Slot<T>,
         address: usize,
         wanted: impl Fn(T) -> T,
-    ) {
-        if let Some(current) = self.read(address)
-            && let Some(value) = slot.next(address, current, wanted)
-        {
-            // SAFETY: The caller guarantees the place and the type.
-            unsafe { self.game.engine().memory.write(address, value) };
-        }
+    ) -> bool {
+        let next = self
+            .read(address)
+            .and_then(|current| slot.next(address, current, wanted));
+        // SAFETY: The caller guarantees the place and the type.
+        next.is_some_and(|value| unsafe { self.game.engine().memory.write(address, value) })
     }
 
     /// # Safety
@@ -692,6 +786,11 @@ impl Mods {
                 for (slot, offset) in applied.mech_speeds.iter_mut().zip(offsets.mech_speeds) {
                     self.replace(slot, movement + offset, &faster);
                 }
+                let is_stable = options.is_on(Switch::Stability);
+                let tilt = movement + offsets.stable_tilt;
+                self.replace(&mut applied.stable_tilt, tilt, |degrees| {
+                    if is_stable { ANY_TILT } else { degrees }
+                });
                 if options.is_on(Switch::Thrusters) {
                     // The game limits it to the most that the mech can have.
                     self.call(movement, self.functions.set_thrust, f32::MAX);
@@ -711,6 +810,67 @@ impl Mods {
             }
             if let Some(inventory) = engine.pointer(mech + offsets.inventory) {
                 self.apply_to_inventory(inventory, options, applied);
+            }
+            self.apply_to_legs(mech, options, applied);
+            self.apply_to_towing(mech, options, applied);
+        }
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing mech.
+    unsafe fn apply_to_legs(&self, mech: usize, options: &Options, applied: &mut Applied) {
+        let engine = self.game.engine();
+        // SAFETY: Passed on to the caller. The values are properties of these leg modules.
+        unsafe {
+            let legs = self.call(mech, self.functions.leg_module, 0);
+            let Some(legs) = legs.filter(|&legs| legs != 0) else {
+                return;
+            };
+            let class = engine.class_of(legs);
+            let can_fly = class
+                .is_some_and(|class| engine.family(class).any(|class| class == self.flight_class));
+            if !can_fly {
+                return;
+            }
+            let faster = options.scaled_f32(Factor::FlightSpeed);
+            let slots = applied.flight.entry(legs).or_default();
+            for (slot, offset) in slots.iter_mut().zip(self.offsets.flight) {
+                self.replace(slot, legs + offset, &faster);
+            }
+        }
+    }
+
+    /// The game only calculates the slowdown when something about the trailer changes.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing mech.
+    unsafe fn apply_to_towing(&self, mech: usize, options: &Options, applied: &mut Applied) {
+        let is_light = options.is_on(Switch::Towing);
+        let mut has_changed = false;
+        // SAFETY: Passed on to the caller. The values are properties of the mech.
+        unsafe {
+            for (slot, offset) in applied.towing.iter_mut().zip(self.offsets.towing) {
+                has_changed |=
+                    self.replace(
+                        slot,
+                        mech + offset,
+                        |strength| {
+                            if is_light { 0.0 } else { strength }
+                        },
+                    );
+            }
+            if !has_changed {
+                return;
+            }
+            let parameters = GetObject {
+                context: mech,
+                object: 0,
+            };
+            let found = self.call(self.trailers, self.functions.towed_trailer, parameters);
+            if let Some(trailer) = found.map(|found| found.object).filter(|&it| it != 0) {
+                self.call(trailer, self.functions.refresh_trailer, ());
             }
         }
     }
@@ -804,6 +964,18 @@ impl Mods {
                 });
             }
             self.apply_day_speed(mode, state, options, applied);
+            let is_free = options.is_on(Switch::FreeCosts);
+            let address = state + offsets.free_costs;
+            self.replace(&mut applied.free_costs, address, |costs| {
+                if is_free { 1 } else { costs }
+            });
+            if let Some(instance) = self.static_object(functions.game_instance, context) {
+                let factors = [Factor::CropYield, Factor::ResourceYield];
+                let places = applied.yields.iter_mut().zip(offsets.yields);
+                for ((slot, offset), factor) in places.zip(factors) {
+                    self.replace(slot, instance + offset, options.scaled_f32(factor));
+                }
+            }
             let parameters = TimeDilation {
                 context,
                 value: 0.0,
@@ -938,11 +1110,14 @@ mod tests {
         applied.jumps.next(OBJECT, 2, times(3));
         applied.mech_speeds[1].next(OBJECT, 1.5, |speed| speed * 2.0);
         applied.fuel = Some(OBJECT);
+        let slots = applied.flight.entry(OBJECT).or_default();
+        slots[0].next(OBJECT, 10.0, |speed| speed * 2.0);
         assert_eq!(
             applied.describe(),
             [
                 "Mech MaxWalkAccel: 1.5 -> 3",
                 "Jumps: 2 -> 6",
+                "Legs MaxFlightForwardSpeed: 10 -> 20",
                 "Endless fuel: on"
             ]
         );
@@ -985,12 +1160,22 @@ mod tests {
         let switches = Switch::ALL.into_iter().filter(|it| it.is_host_only());
         assert_eq!(
             switches.collect::<Vec<_>>(),
-            [Switch::FreezeTime, Switch::PlayerGod, Switch::MechGod]
+            [
+                Switch::FreezeTime,
+                Switch::PlayerGod,
+                Switch::MechGod,
+                Switch::FreeCosts
+            ]
         );
         let factors = Factor::ALL.into_iter().filter(|it| it.is_host_only());
         assert_eq!(
             factors.collect::<Vec<_>>(),
-            [Factor::DaySpeed, Factor::GameSpeed]
+            [
+                Factor::DaySpeed,
+                Factor::GameSpeed,
+                Factor::CropYield,
+                Factor::ResourceYield
+            ]
         );
     }
 
@@ -1034,6 +1219,15 @@ mod tests {
         for offset in [offsets.fuel_tank, offsets.water_tank] {
             let tank = engine.pointer(mech + offset).unwrap();
             println!("endless: {:?}", mods.read::<u8>(tank + offsets.is_endless));
+        }
+        let tilt = mods.read::<f32>(movement + offsets.stable_tilt);
+        println!("stable tilt: {tilt:?}");
+        for (name, offset) in TOWING.into_iter().zip(offsets.towing) {
+            println!("{name}: {:?}", mods.read::<f32>(mech + offset));
+        }
+        let instance = game.instance().unwrap();
+        for (name, offset) in YIELDS.into_iter().zip(offsets.yields) {
+            println!("{name}: {:?}", mods.read::<f32>(instance + offset));
         }
     }
 }

@@ -54,7 +54,7 @@ impl Layout {
     }
 }
 
-const MANY_CONTROLS: i32 = 70;
+const MANY_CONTROLS: i32 = 110;
 
 // Sizes in pixels at 100 %
 /// Around the cards
@@ -219,7 +219,7 @@ impl<'a> Arrangement<'a> {
         if self.ui.layout.is_open(section) {
             let top = y + self.s(HEAD + PADDING);
             let end = match section {
-                Section::Player | Section::Mech => self.choices(top, section),
+                Section::Player | Section::Mech | Section::Farm => self.choices(top, section),
                 Section::World => self.world(top),
                 Section::Inventory => self.inventory(top),
                 Section::Activity => self.activity(top, log_height),

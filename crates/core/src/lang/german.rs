@@ -113,6 +113,7 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Send deliveries without items",
         "Lieferungen ohne Gegenstände senden",
     ),
+    ("Tools do not wear out", "Werkzeuge nutzen sich nicht ab"),
     ("Flight speed:", "Flugtempo:"),
     ("Harvest from crops:", "Ernteertrag:"),
     ("Yield of resources:", "Rohstoffertrag:"),

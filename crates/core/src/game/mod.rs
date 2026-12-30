@@ -10,3 +10,4 @@ mod memory;
 pub mod options;
 pub mod seeds;
 mod structure;
+pub mod wear;

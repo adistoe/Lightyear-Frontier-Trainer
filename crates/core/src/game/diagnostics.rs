@@ -8,7 +8,7 @@ use super::engine::Engine;
 use super::inventory::{Game, module};
 use super::memory::Memory;
 use super::options::{Applied, Factor, Mods, Options, Switch};
-use super::{deliveries, seeds};
+use super::{deliveries, seeds, wear};
 use crate::app::{VERSION, game_window, run_on_main_within};
 use crate::win::Window;
 
@@ -152,6 +152,7 @@ fn write_options(f: &mut dyn Write, options: &Options, applied: &Applied) -> io:
     for (name, is_replaced) in [
         ("seeds", seeds::is_free()),
         ("deliveries", deliveries::is_free()),
+        ("tools", wear::is_off()),
     ] {
         if is_replaced {
             writeln!(f, "Functions for the {name}: replaced")?;

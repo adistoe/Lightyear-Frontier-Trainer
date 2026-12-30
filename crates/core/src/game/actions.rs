@@ -650,5 +650,6 @@ mod tests {
         println!("in the mech: {:?}", pawn.map(|(_, in_mech)| in_mech));
         super::super::seeds::find(game.engine()).unwrap();
         super::super::deliveries::find(game.engine()).unwrap();
+        super::super::wear::find(game.engine()).unwrap();
     }
 }

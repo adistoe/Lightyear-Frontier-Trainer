@@ -9,7 +9,7 @@ use super::sections::Section;
 use crate::app::is_in_game;
 use crate::game::actions::Actions;
 use crate::game::options::{Applied, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World};
-use crate::game::{deliveries, seeds};
+use crate::game::{deliveries, seeds, wear};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -61,6 +61,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::Thrusters),
             Choice::Switch(Switch::Boost),
             Choice::Switch(Switch::Water),
+            Choice::Switch(Switch::ToolWear),
             Choice::Switch(Switch::Stability),
             Choice::Switch(Switch::Towing),
             Choice::Factor(Factor::MechSpeed),
@@ -178,6 +179,7 @@ impl Ui {
                 for (name, result) in [
                     ("Seeds", seeds::find(game.engine())),
                     ("Deliveries", deliveries::find(game.engine())),
+                    ("Tools", wear::find(game.engine())),
                 ] {
                     if let Err(missing) = result {
                         log!("{name}: {missing} not found");

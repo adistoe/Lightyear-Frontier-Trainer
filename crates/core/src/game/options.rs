@@ -10,7 +10,7 @@ use std::time::Duration;
 use super::engine::{Array, Engine, Function, Missing};
 use super::inventory::Game;
 use super::memory::Plain;
-use super::{deliveries, seeds};
+use super::{deliveries, seeds, wear};
 use crate::app::run_on_main_within;
 
 const TIMEOUT: Duration = Duration::from_millis(300);
@@ -48,10 +48,11 @@ pub enum Switch {
     FreeCosts,
     FreeSeeds,
     FreeDeliveries,
+    ToolWear,
 }
 
 impl Switch {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 16;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -69,6 +70,7 @@ impl Switch {
         Self::FreeCosts,
         Self::FreeSeeds,
         Self::FreeDeliveries,
+        Self::ToolWear,
     ];
 
     pub fn title(self) -> &'static str {
@@ -88,6 +90,7 @@ impl Switch {
             Self::FreeCosts => "Free building and crafting",
             Self::FreeSeeds => "Plant without using up seeds",
             Self::FreeDeliveries => "Send deliveries without items",
+            Self::ToolWear => "Tools do not wear out",
         }
     }
 
@@ -96,7 +99,7 @@ impl Switch {
     pub fn is_host_only(self) -> bool {
         match self {
             Self::FreezeTime | Self::PlayerGod | Self::MechGod => true,
-            Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries => true,
+            Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
             Self::Jetpack | Self::Jumps | Self::Teleport => false,
             Self::Fuel | Self::Thrusters | Self::Water | Self::Boost => false,
             Self::Stability | Self::Towing => false,
@@ -121,6 +124,7 @@ impl Switch {
             Self::FreeCosts => "FreeCosts",
             Self::FreeSeeds => "FreeSeeds",
             Self::FreeDeliveries => "FreeDeliveries",
+            Self::ToolWear => "ToolWear",
         }
     }
 }
@@ -721,6 +725,7 @@ impl Mods {
             let is_on = |switch| mode.is_some() && options.is_on(switch);
             seeds::set_free(is_on(Switch::FreeSeeds));
             deliveries::set_free(is_on(Switch::FreeDeliveries));
+            wear::set_off(is_on(Switch::ToolWear));
             let state = self.static_object(self.functions.game_state, controller)?;
             if let Some(mode) = mode {
                 self.apply_to_world(controller, mode, state, options, applied);
@@ -1178,7 +1183,8 @@ mod tests {
                 Switch::MechGod,
                 Switch::FreeCosts,
                 Switch::FreeSeeds,
-                Switch::FreeDeliveries
+                Switch::FreeDeliveries,
+                Switch::ToolWear
             ]
         );
         let factors = Factor::ALL.into_iter().filter(|it| it.is_host_only());

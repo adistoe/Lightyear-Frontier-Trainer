@@ -56,6 +56,8 @@ The pages, and what else is good to know:
   - Plant without using up seeds. You need at least one. A seed that has no room is not dropped either, so
     you always keep the same number.
   - Send deliveries without having or using up the items, while building and crafting keep their costs.
+  - Unlimited fuel for generators. Their tanks are full while it is on, and they do not use up the fuel in their
+    storage. When you switch it off, they get their old amount back.
   - A higher harvest from crops, and a higher yield of resources.
   - Water, grow or fertilize all crops with one click. For the fertilizer, choose its type first.
 - **World** has the money, the time and the weather. When you play together, they apply to everyone.

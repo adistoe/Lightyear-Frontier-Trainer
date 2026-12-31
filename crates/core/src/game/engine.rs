@@ -60,6 +60,12 @@ pub struct Array {
 unsafe impl Plain for Array {}
 
 impl Array {
+    pub const EMPTY: Self = Self {
+        data: 0,
+        count: 0,
+        capacity: 0,
+    };
+
     /// A list for a function that only reads it. The entries must exist until then.
     pub fn of<T: Plain>(entries: &[T]) -> Self {
         let count = entries.len() as i32;

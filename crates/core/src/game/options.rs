@@ -8,6 +8,7 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use super::engine::{Array, Engine, Function, Missing};
+use super::generators::Generators;
 use super::inventory::Game;
 use super::memory::Plain;
 use super::{deliveries, seeds, wear};
@@ -50,10 +51,11 @@ pub enum Switch {
     FreeDeliveries,
     ToolWear,
     MapTeleport,
+    GeneratorFuel,
 }
 
 impl Switch {
-    pub const COUNT: usize = 17;
+    pub const COUNT: usize = 18;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -73,6 +75,7 @@ impl Switch {
         Self::FreeDeliveries,
         Self::ToolWear,
         Self::MapTeleport,
+        Self::GeneratorFuel,
     ];
 
     pub fn title(self) -> &'static str {
@@ -94,6 +97,7 @@ impl Switch {
             Self::FreeDeliveries => "Send deliveries without items",
             Self::ToolWear => "Tools do not wear out",
             Self::MapTeleport => "Teleport with a middle click on the map",
+            Self::GeneratorFuel => "Unlimited fuel for generators",
         }
     }
 
@@ -101,7 +105,7 @@ impl Switch {
     /// changes to its tanks. Damage is only calculated by the host.
     pub fn is_host_only(self) -> bool {
         match self {
-            Self::FreezeTime | Self::PlayerGod | Self::MechGod => true,
+            Self::FreezeTime | Self::PlayerGod | Self::MechGod | Self::GeneratorFuel => true,
             Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
             Self::Jetpack | Self::Jumps | Self::Teleport | Self::MapTeleport => false,
             Self::Fuel | Self::Thrusters | Self::Water | Self::Boost => false,
@@ -129,6 +133,7 @@ impl Switch {
             Self::FreeDeliveries => "FreeDeliveries",
             Self::ToolWear => "ToolWear",
             Self::MapTeleport => "MapTeleport",
+            Self::GeneratorFuel => "UnlimitedGeneratorFuel",
         }
     }
 }
@@ -338,6 +343,7 @@ pub struct Applied {
     /// The tanks that are endless
     fuel: Option<usize>,
     water: Option<usize>,
+    generators: Vec<usize>,
 }
 
 impl Applied {
@@ -387,6 +393,9 @@ impl Applied {
             if object.is_some() {
                 lines.push(format!("{name}: on"));
             }
+        }
+        if !self.generators.is_empty() {
+            lines.push(format!("Endless generators: {}", self.generators.len()));
         }
         lines
     }
@@ -521,6 +530,7 @@ pub struct Mods {
     trailers: usize,
     /// The class of the leg modules that can fly
     flight_class: usize,
+    generators: Generators,
     offsets: Offsets,
     functions: Functions,
 }
@@ -561,6 +571,7 @@ impl Mods {
             statics,
             trailers,
             flight_class: engine.class_of(legs).ok_or("class")?,
+            generators: Generators::find(engine)?,
             offsets: Offsets {
                 player: property(controller, "FarmerCharacter")?,
                 mech: property(controller, "MechCharacter")?,
@@ -733,6 +744,7 @@ impl Mods {
             let state = self.static_object(self.functions.game_state, controller)?;
             if let Some(mode) = mode {
                 self.apply_to_world(controller, mode, state, options, applied);
+                self.apply_to_generators(controller, options, applied);
             }
             Some(World {
                 money: self.read(state + self.offsets.money)?,
@@ -937,6 +949,35 @@ impl Mods {
         *endless = on.then_some(tank);
     }
 
+    /// Generators can be built and removed at any time.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing controller.
+    unsafe fn apply_to_generators(
+        &self,
+        controller: usize,
+        options: &Options,
+        applied: &mut Applied,
+    ) {
+        let on = options.is_on(Switch::GeneratorFuel);
+        if !on && applied.generators.is_empty() {
+            return;
+        }
+        // SAFETY: The caller guarantees the thread and the object; the tanks were just looked up.
+        unsafe {
+            let Some(tanks) = self.generators.tanks(self.game.engine(), controller) else {
+                return;
+            };
+            let known = std::mem::take(&mut applied.generators);
+            for tank in tanks {
+                let mut endless = known.contains(&tank).then_some(tank);
+                self.apply_to_tank(tank, on, &mut endless);
+                applied.generators.extend(endless);
+            }
+        }
+    }
+
     /// # Safety
     ///
     /// Only on the main thread, with an existing inventory.
@@ -1131,6 +1172,7 @@ mod tests {
         applied.jumps.next(OBJECT, 2, times(3));
         applied.mech_speeds[1].next(OBJECT, 1.5, |speed| speed * 2.0);
         applied.fuel = Some(OBJECT);
+        applied.generators = vec![OBJECT, OBJECT + 8];
         let slots = applied.flight.entry(OBJECT).or_default();
         slots[0].next(OBJECT, 10.0, |speed| speed * 2.0);
         assert_eq!(
@@ -1139,7 +1181,8 @@ mod tests {
                 "Mech MaxWalkAccel: 1.5 -> 3",
                 "Jumps: 2 -> 6",
                 "Legs MaxFlightForwardSpeed: 10 -> 20",
-                "Endless fuel: on"
+                "Endless fuel: on",
+                "Endless generators: 2"
             ]
         );
     }
@@ -1188,7 +1231,8 @@ mod tests {
                 Switch::FreeCosts,
                 Switch::FreeSeeds,
                 Switch::FreeDeliveries,
-                Switch::ToolWear
+                Switch::ToolWear,
+                Switch::GeneratorFuel
             ]
         );
         let factors = Factor::ALL.into_iter().filter(|it| it.is_host_only());

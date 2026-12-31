@@ -4,6 +4,7 @@ pub mod actions;
 pub mod deliveries;
 pub mod diagnostics;
 pub mod engine;
+mod generators;
 mod hooks;
 pub mod inventory;
 pub mod map;

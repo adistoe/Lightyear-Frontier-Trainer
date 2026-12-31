@@ -72,6 +72,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::FreeCosts),
             Choice::Switch(Switch::FreeSeeds),
             Choice::Switch(Switch::FreeDeliveries),
+            Choice::Switch(Switch::GeneratorFuel),
         ],
         Section::Crops => &[
             Choice::Factor(Factor::CropYield),

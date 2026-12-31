@@ -28,10 +28,12 @@ The pages, and what else is good to know:
 
 - **Player** has the options for you on foot:
   - God mode: you take no damage.
+  - Unlimited stamina for sprinting.
   - Unlimited jumps: jump again in the air.
   - Full jetpack power everywhere. The jetpack needs no fuel, but usually only has its full power at home.
   - Unlimited teleports home with the map, instead of one per day.
   - A higher movement speed.
+  - Get the effects of a cozy home with one click. Choose the level first.
   - Save the place where you are and teleport back to it later. In the mech, the mech comes along; on foot, it
     stays where it is. The teleport follows the rules of the game: not while the mech is docked, in a vault,
     with too much weight, with a large item in your hands or with a trailer.
@@ -50,7 +52,10 @@ The pages, and what else is good to know:
   - A higher flight speed, for legs that can fly.
   - A higher carrying capacity. The inventory has no other limit than the weight.
   - Repair the mech and all installed tools with one click, without a repair kit.
+  - Clean the mech with one click.
   - Set the mech upright where it is, if it lies on its side.
+  - More damage for the spike saw, so that rocks and trees break faster.
+  - A longer range for the vacuum.
 - **Farm** has the options for your crops and buildings. When you play together, they apply to everyone.
   - Build and craft for free. This makes deliveries free as well.
   - Plant without using up seeds. You need at least one. A seed that has no room is not dropped either, so
@@ -58,17 +63,27 @@ The pages, and what else is good to know:
   - Send deliveries without having or using up the items, while building and crafting keep their costs.
   - Unlimited fuel for generators. Their tanks are full while it is on, and they do not use up the fuel in their
     storage. When you switch it off, they get their old amount back.
+  - Unlimited fuel and water for drones. They use no fuel, and the water tanks of their stations are full.
+  - Faster machines. They stand still while the time of day is frozen, no matter how fast they are.
   - A higher harvest from crops, and a higher yield of resources.
   - Water, grow or fertilize all crops with one click. For the fertilizer, choose its type first.
+  - Lay out a field in front of you, with up to 10 columns and rows. The names of the plants are those that the
+    game uses internally.
+  - Feed and water all animals, let them grow up, or pet them.
 - **World** has the money, the time and the weather. When you play together, they apply to everyone.
   - Freeze the time of day.
   - The speed of the day only changes how fast the clock of the game runs.
   - The speed of the game changes everything, including movements and the clock.
+  - Set the time of day, or skip to the next day.
+  - Stop the current hazard, or restock the merchant.
   - Choose the weather. It lasts for about one day of the game. The names are those that the game uses
     internally.
   - Set the money.
-- When you play together, only the host can use the god modes, protect the tools and change the farm and the
-  world. For guests they are greyed out; everything else also works as a guest.
+  - Hide the displays of the game, for example for pictures.
+  - Fly around with a free camera. Click the button again to go back. Your character stays where it is.
+  - Reveal all regions on the map. This stays in the save, so the trainer asks first.
+- When you play together, only the host can use the god modes, protect or improve the tools and change the farm
+  and the world, except for hiding the displays. For guests they are greyed out; everything else also works as a guest.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you

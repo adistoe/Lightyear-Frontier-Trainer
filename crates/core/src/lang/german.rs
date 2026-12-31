@@ -46,6 +46,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Costs", "Kosten"),
     ("Crops and resources", "Pflanzen und Rohstoffe"),
     ("Weather and money", "Wetter und Geld"),
+    ("Tools", "Werkzeuge"),
+    ("Machines and drones", "Maschinen und Drohnen"),
     ("New field", "Neues Feld"),
     ("Animals", "Tiere"),
     ("Map and view", "Karte und Ansicht"),
@@ -140,6 +142,18 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Flight speed:", "Flugtempo:"),
     ("Harvest from crops:", "Ernteertrag:"),
     ("Yield of resources:", "Rohstoffertrag:"),
+    ("Unlimited stamina", "Unbegrenzte Ausdauer"),
+    (
+        "Unlimited fuel and water for drones",
+        "Unbegrenzt Treibstoff und Wasser für Drohnen",
+    ),
+    (
+        "Hide the displays of the game",
+        "Anzeigen des Spiels ausblenden",
+    ),
+    ("Speed of machines:", "Tempo der Maschinen:"),
+    ("Damage of the spike saw:", "Schaden der Stachelsäge:"),
+    ("Range of the vacuum:", "Reichweite des Saugers:"),
     // Actions
     ("Repair", "Reparieren"),
     ("Set upright", "Aufrichten"),

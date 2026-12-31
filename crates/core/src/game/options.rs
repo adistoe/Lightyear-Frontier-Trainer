@@ -5,10 +5,11 @@
 
 use std::collections::HashMap;
 use std::fmt::Display;
+use std::mem::offset_of;
 use std::time::Duration;
 
+use super::buildings::{Buildings, DRONE_STATION, GENERATOR, MACHINE};
 use super::engine::{Array, Engine, Function, Missing};
-use super::generators::Generators;
 use super::inventory::Game;
 use super::memory::Plain;
 use super::{debug, deliveries, seeds, wear};
@@ -53,10 +54,13 @@ pub enum Switch {
     ToolWear,
     MapTeleport,
     GeneratorFuel,
+    Stamina,
+    DroneSupplies,
+    HideHud,
 }
 
 impl Switch {
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 21;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -77,6 +81,9 @@ impl Switch {
         Self::ToolWear,
         Self::MapTeleport,
         Self::GeneratorFuel,
+        Self::Stamina,
+        Self::DroneSupplies,
+        Self::HideHud,
     ];
 
     pub fn title(self) -> &'static str {
@@ -99,6 +106,9 @@ impl Switch {
             Self::ToolWear => "Tools do not wear out",
             Self::MapTeleport => "Teleport with a middle click on the map",
             Self::GeneratorFuel => "Unlimited fuel for generators",
+            Self::Stamina => "Unlimited stamina",
+            Self::DroneSupplies => "Unlimited fuel and water for drones",
+            Self::HideHud => "Hide the displays of the game",
         }
     }
 
@@ -108,9 +118,10 @@ impl Switch {
         match self {
             Self::FreezeTime | Self::PlayerGod | Self::MechGod | Self::GeneratorFuel => true,
             Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
+            Self::DroneSupplies => true,
             Self::Jetpack | Self::Jumps | Self::Teleport | Self::MapTeleport => false,
             Self::Fuel | Self::Thrusters | Self::Water | Self::Boost => false,
-            Self::Stability | Self::Towing => false,
+            Self::Stability | Self::Towing | Self::Stamina | Self::HideHud => false,
         }
     }
 
@@ -135,6 +146,9 @@ impl Switch {
             Self::ToolWear => "ToolWear",
             Self::MapTeleport => "MapTeleport",
             Self::GeneratorFuel => "UnlimitedGeneratorFuel",
+            Self::Stamina => "UnlimitedStamina",
+            Self::DroneSupplies => "UnlimitedDroneSupplies",
+            Self::HideHud => "HideHud",
         }
     }
 }
@@ -150,13 +164,16 @@ pub enum Factor {
     FlightSpeed,
     CropYield,
     ResourceYield,
+    MachineSpeed,
+    ToolDamage,
+    VacuumRange,
 }
 
 /// Leaves a value as it is
 pub const NORMAL: i32 = 100;
 
 impl Factor {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 11;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::PlayerSpeed,
@@ -167,6 +184,9 @@ impl Factor {
         Self::FlightSpeed,
         Self::CropYield,
         Self::ResourceYield,
+        Self::MachineSpeed,
+        Self::ToolDamage,
+        Self::VacuumRange,
     ];
 
     pub fn title(self) -> &'static str {
@@ -178,6 +198,9 @@ impl Factor {
             Self::FlightSpeed => "Flight speed:",
             Self::CropYield => "Harvest from crops:",
             Self::ResourceYield => "Yield of resources:",
+            Self::MachineSpeed => "Speed of machines:",
+            Self::ToolDamage => "Damage of the spike saw:",
+            Self::VacuumRange => "Range of the vacuum:",
         }
     }
 
@@ -186,6 +209,7 @@ impl Factor {
     pub fn is_host_only(self) -> bool {
         match self {
             Self::DaySpeed | Self::GameSpeed | Self::CropYield | Self::ResourceYield => true,
+            Self::MachineSpeed | Self::ToolDamage | Self::VacuumRange => true,
             Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::Capacity => false,
         }
     }
@@ -201,6 +225,9 @@ impl Factor {
             Self::FlightSpeed => "FlightSpeed",
             Self::CropYield => "CropYield",
             Self::ResourceYield => "ResourceYield",
+            Self::MachineSpeed => "MachineSpeed",
+            Self::ToolDamage => "ToolDamage",
+            Self::VacuumRange => "VacuumRange",
         }
     }
 
@@ -209,6 +236,8 @@ impl Factor {
         match self {
             Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::GameSpeed => (10, 1000),
             Self::CropYield | Self::ResourceYield => (NORMAL, 10_000),
+            Self::MachineSpeed | Self::ToolDamage => (NORMAL, 10_000),
+            Self::VacuumRange => (NORMAL, 1000),
             Self::Capacity => (NORMAL, 100_000),
             Self::DaySpeed => (10, 2000),
         }
@@ -218,6 +247,7 @@ impl Factor {
     pub fn step(self) -> i32 {
         match self {
             Self::Capacity | Self::CropYield | Self::ResourceYield => 100,
+            Self::MachineSpeed | Self::ToolDamage => 100,
             _ => 10,
         }
     }
@@ -266,6 +296,12 @@ impl Options {
     fn scaled_f32(&self, factor: Factor) -> impl Fn(f32) -> f32 {
         let options = *self;
         move |value| options.scaled(factor, value.into()) as f32
+    }
+
+    /// The time between two steps becomes shorter when something is faster.
+    fn shortened(&self, factor: Factor) -> impl Fn(f32) -> f32 {
+        let options = *self;
+        move |seconds| (f64::from(seconds) / options.scaled(factor, 1.0)) as f32
     }
 }
 
@@ -345,6 +381,17 @@ pub struct Applied {
     fuel: Option<usize>,
     water: Option<usize>,
     generators: Vec<usize>,
+    stations: Vec<usize>,
+    stamina: Slot<u8>,
+    /// By the addresses of the values
+    drone_costs: HashMap<usize, Slot<f32>>,
+    /// By the machines
+    machines: HashMap<usize, [Slot<f32>; 3]>,
+    /// By the tools of the mech, because the player can change them
+    saws: HashMap<usize, [Slot<f32>; SAW_DAMAGE.len()]>,
+    vacuums: HashMap<usize, [Slot<f32>; VACUUM_RANGES.len()]>,
+    /// The player whose displays are hidden
+    hidden_hud: Option<usize>,
 }
 
 impl Applied {
@@ -395,8 +442,22 @@ impl Applied {
                 lines.push(format!("{name}: on"));
             }
         }
-        if !self.generators.is_empty() {
-            lines.push(format!("Endless generators: {}", self.generators.len()));
+        add(&mut lines, "Stamina", &self.stamina);
+        for (names, tools) in [(SAW_DAMAGE, &self.saws), (VACUUM_RANGES, &self.vacuums)] {
+            for (name, slot) in tools.values().flat_map(|slots| names.iter().zip(slots)) {
+                add(&mut lines, &format!("Tool {name}"), slot);
+            }
+        }
+        for (name, count) in [
+            ("Endless generators", self.generators.len()),
+            ("Endless drone stations", self.stations.len()),
+            ("Drone costs", self.drone_costs.len()),
+            ("Faster machines", self.machines.len()),
+            ("Hidden displays", self.hidden_hud.iter().len()),
+        ] {
+            if count > 0 {
+                lines.push(format!("{name}: {count}"));
+            }
         }
         lines
     }
@@ -448,6 +509,8 @@ const FLIGHT: [Missing; 3] = [
     "FlightThrustMaxSpeedBonus",
     "FlightThrustStrength",
 ];
+const SAW_DAMAGE: [Missing; 2] = ["StrikeDamage", "SwingDamage"];
+const VACUUM_RANGES: [Missing; 2] = ["PrimaryRange", "SecondaryRange"];
 const YIELDS: [Missing; 2] = ["DebugCropYieldMultiplier", "DebugResourceYieldMultiplier"];
 
 #[derive(Clone, Copy)]
@@ -468,7 +531,10 @@ struct Offsets {
     /// Multiplies all damage to the player
     player_damage: usize,
     player_speeds: [usize; PLAYER_SPEEDS.len()],
+    stamina: usize,
     // Mech
+    /// All installed modules, which include the tools
+    modules: usize,
     mech_movement: usize,
     velocity: usize,
     walk_speed: usize,
@@ -486,6 +552,9 @@ struct Offsets {
     towing: [usize; TOWING.len()],
     // Leg module
     flight: [usize; FLIGHT.len()],
+    // Tools
+    saw_damage: [usize; SAW_DAMAGE.len()],
+    vacuum_ranges: [usize; VACUUM_RANGES.len()],
     // Game instance
     yields: [usize; YIELDS.len()],
     // Game mode and state
@@ -497,6 +566,9 @@ struct Offsets {
     base_day_speed: usize,
     day_speed: usize,
     free_costs: usize,
+    drones: usize,
+    /// The values of every kind of drone
+    drone_stats: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -531,7 +603,10 @@ pub struct Mods {
     trailers: usize,
     /// The class of the leg modules that can fly
     flight_class: usize,
-    generators: Generators,
+    buildings: Buildings,
+    /// The default objects of these tools
+    saw: usize,
+    vacuum: usize,
     offsets: Offsets,
     functions: Functions,
 }
@@ -563,6 +638,11 @@ impl Mods {
             "Default__FlightLegModule",
             "Default__Trailer",
         ])?;
+        let [saw, vacuum, drones] = engine.find_objects([
+            "Default__JackhammerTool",
+            "Default__VacuumTool",
+            "Default__DroneManager",
+        ])?;
         let property = |object, name| {
             let class = engine.class_of(object).ok_or("class")?;
             engine.property(class, name)
@@ -572,7 +652,9 @@ impl Mods {
             statics,
             trailers,
             flight_class: engine.class_of(legs).ok_or("class")?,
-            generators: Generators::find(engine)?,
+            buildings: Buildings::find(engine)?,
+            saw,
+            vacuum,
             offsets: Offsets {
                 player: property(controller, "FarmerCharacter")?,
                 mech: property(controller, "MechCharacter")?,
@@ -584,6 +666,8 @@ impl Mods {
                 in_home_area: property(player, "bIsInsideHomeArea")?,
                 player_damage: property(player, "GameSettingDamageScale")?,
                 player_speeds: properties(engine, player_movement, PLAYER_SPEEDS)?,
+                stamina: property(player_movement, "bInfiniteStamina")?,
+                modules: property(mech, "InstalledModules")?,
                 mech_movement: property(mech, "MovementComponent")?,
                 velocity: property(mech_movement, "Velocity")?,
                 walk_speed: property(mech_movement, "MaxWalkSpeed")?,
@@ -597,6 +681,8 @@ impl Mods {
                 stable_tilt: property(mech_movement, "MaxStableTiltDegrees")?,
                 towing: properties(engine, mech, TOWING)?,
                 flight: properties(engine, legs, FLIGHT)?,
+                saw_damage: properties(engine, saw, SAW_DAMAGE)?,
+                vacuum_ranges: properties(engine, vacuum, VACUUM_RANGES)?,
                 yields: properties(engine, instance, YIELDS)?,
                 clock: property(mode, "TimeManager")?,
                 clock_speed: property(clock, "TimeDilation")?,
@@ -606,6 +692,8 @@ impl Mods {
                 base_day_speed: property(state, "BaseGameDateTimeDilation")?,
                 day_speed: property(state, "GameDateTimeDilation")?,
                 free_costs: property(state, "bDebugAreCostsFree")?,
+                drones: property(state, "DroneManager")?,
+                drone_stats: property(drones, "DroneVariantStats")?,
             },
             functions: Functions {
                 game_mode: engine.function(statics, "GetGameMode")?,
@@ -735,10 +823,14 @@ impl Mods {
                 self.apply_to_player(player, options, applied);
                 self.apply_to_jetpack(controller, player, options, applied);
             }
+            self.apply_to_hud(controller, options, applied);
+            let mode = self.static_object(self.functions.game_mode, controller);
             if let Some(mech) = engine.pointer(controller + self.offsets.mech) {
                 self.apply_to_mech(mech, options, applied);
+                if mode.is_some() {
+                    self.apply_to_tools(mech, options, applied);
+                }
             }
-            let mode = self.static_object(self.functions.game_mode, controller);
             let is_on = |switch| mode.is_some() && options.is_on(switch);
             seeds::set_free(is_on(Switch::FreeSeeds));
             deliveries::set_free(is_on(Switch::FreeDeliveries));
@@ -746,7 +838,8 @@ impl Mods {
             let state = self.static_object(self.functions.game_state, controller)?;
             if let Some(mode) = mode {
                 self.apply_to_world(controller, mode, state, options, applied);
-                self.apply_to_generators(controller, options, applied);
+                self.apply_to_buildings(controller, options, applied);
+                self.apply_to_drones(state, options, applied);
             }
             Some(World {
                 money: self.read(state + self.offsets.money)?,
@@ -775,6 +868,11 @@ impl Mods {
                 for (slot, offset) in applied.player_speeds.iter_mut().zip(offsets.player_speeds) {
                     self.replace(slot, movement + offset, &faster);
                 }
+                let is_tireless = options.is_on(Switch::Stamina);
+                let stamina = movement + offsets.stamina;
+                self.replace(&mut applied.stamina, stamina, |endless| {
+                    if is_tireless { 1 } else { endless }
+                });
             }
         }
     }
@@ -951,32 +1049,195 @@ impl Mods {
         *endless = on.then_some(tank);
     }
 
-    /// Generators can be built and removed at any time.
+    /// Buildings can be added and removed at any time.
     ///
     /// # Safety
     ///
     /// Only on the main thread, with the existing controller.
-    unsafe fn apply_to_generators(
+    unsafe fn apply_to_buildings(
         &self,
         controller: usize,
         options: &Options,
         applied: &mut Applied,
     ) {
-        let on = options.is_on(Switch::GeneratorFuel);
-        if !on && applied.generators.is_empty() {
+        let engine = self.game.engine();
+        let has_fuel = options.is_on(Switch::GeneratorFuel);
+        let has_water = options.is_on(Switch::DroneSupplies);
+        let is_faster = options.percent(Factor::MachineSpeed) != NORMAL;
+        let has_generators = has_fuel || !applied.generators.is_empty();
+        let has_stations = has_water || !applied.stations.is_empty();
+        let has_machines = is_faster || !applied.machines.is_empty();
+        if !(has_generators || has_stations || has_machines) {
             return;
         }
-        // SAFETY: The caller guarantees the thread and the object; the tanks were just looked up.
+        // SAFETY: The caller guarantees the thread and the object; the buildings were just looked
+        // up, and their parts exist as long as they do.
         unsafe {
-            let Some(tanks) = self.generators.tanks(self.game.engine(), controller) else {
+            let Some(all) = self.buildings.all(engine, controller) else {
                 return;
             };
-            let known = std::mem::take(&mut applied.generators);
-            for tank in tanks {
-                let mut endless = known.contains(&tank).then_some(tank);
-                self.apply_to_tank(tank, on, &mut endless);
-                applied.generators.extend(endless);
+            for (is_needed, kind, on, endless) in [
+                (has_generators, GENERATOR, has_fuel, &mut applied.generators),
+                (
+                    has_stations,
+                    DRONE_STATION,
+                    has_water,
+                    &mut applied.stations,
+                ),
+            ] {
+                if is_needed {
+                    let found = self.buildings.of_kind(engine, &all, kind);
+                    let tanks = found
+                        .into_iter()
+                        .filter_map(|(_, [place])| engine.pointer(place));
+                    self.apply_to_tanks(tanks, on, endless);
+                }
             }
+            if has_machines {
+                let machines = self.buildings.of_kind(engine, &all, MACHINE);
+                self.apply_to_machines(&machines, options, applied);
+            }
+        }
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with existing tanks.
+    unsafe fn apply_to_tanks(
+        &self,
+        tanks: impl Iterator<Item = usize>,
+        on: bool,
+        endless: &mut Vec<usize>,
+    ) {
+        let known = std::mem::take(endless);
+        for tank in tanks {
+            let mut state = known.contains(&tank).then_some(tank);
+            // SAFETY: Passed on to the caller.
+            unsafe { self.apply_to_tank(tank, on, &mut state) };
+            endless.extend(state);
+        }
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with existing machines and the addresses of their intervals.
+    unsafe fn apply_to_machines(
+        &self,
+        machines: &[(usize, [usize; 3])],
+        options: &Options,
+        applied: &mut Applied,
+    ) {
+        let engine = self.game.engine();
+        let mut known = std::mem::take(&mut applied.machines);
+        for &(machine, places) in machines {
+            let mut slots = known.remove(&machine).unwrap_or_default();
+            let mut has_changed = false;
+            for (slot, place) in slots.iter_mut().zip(places) {
+                let shorter = options.shortened(Factor::MachineSpeed);
+                // SAFETY: Passed on to the caller.
+                has_changed |= unsafe { self.replace(slot, place, shorter) };
+            }
+            if has_changed && let Ok(update) = engine.function::<()>(machine, "UpdateTickSpeed") {
+                // SAFETY: The function belongs to this machine and has no parameters. Without it,
+                // the machine would only change its speed with the next item.
+                unsafe { self.call(machine, update, ()) };
+            }
+            if slots.iter().any(|slot| slot.0.is_some()) {
+                applied.machines.insert(machine, slots);
+            }
+        }
+    }
+
+    /// Drones get their water from the tank of their station. Their fuel are items, so instead they
+    /// do not use any.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing game state.
+    unsafe fn apply_to_drones(&self, state: usize, options: &Options, applied: &mut Applied) {
+        let is_free = options.is_on(Switch::DroneSupplies);
+        if !is_free && applied.drone_costs.is_empty() {
+            return;
+        }
+        let Some(drones) = self.game.engine().pointer(state + self.offsets.drones) else {
+            return;
+        };
+        for place in self.drone_costs(drones) {
+            let slot = applied.drone_costs.entry(place).or_default();
+            // SAFETY: Passed on to the caller. These are numbers in the values of the drones.
+            unsafe { self.replace(slot, place, |cost| if is_free { 0.0 } else { cost }) };
+        }
+        applied.drone_costs.retain(|_, slot| slot.0.is_some());
+    }
+
+    /// Where the fuel costs of all kinds of drones are, for moving and for watering.
+    fn drone_costs(&self, drones: usize) -> Vec<usize> {
+        let stats = self.read::<Array>(drones + self.offsets.drone_stats);
+        let Some(kinds) = stats.and_then(|stats| self.game.engine().items::<DroneStats>(stats))
+        else {
+            return Vec::new();
+        };
+        let first = self
+            .game
+            .engine()
+            .pointer(drones + self.offsets.drone_stats);
+        let places = first.into_iter().flat_map(|first| {
+            (0..kinds.len()).map(move |index| first + index * size_of::<DroneStats>())
+        });
+        places
+            .zip(&kinds)
+            .filter(|(_, stats)| stats.costs.iter().all(|cost| (0.0..1000.0).contains(cost)))
+            .flat_map(|(place, _)| {
+                let costs = place + offset_of!(DroneStats, costs);
+                [costs, costs + size_of::<f32>()]
+            })
+            .collect()
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing mech.
+    unsafe fn apply_to_tools(&self, mech: usize, options: &Options, applied: &mut Applied) {
+        let (engine, offsets) = (self.game.engine(), &self.offsets);
+        let modules = self.read::<Array>(mech + offsets.modules);
+        let modules = modules.and_then(|modules| engine.items::<usize>(modules));
+        for module in modules.unwrap_or_default() {
+            let (slots, places, factor) = if module == 0 {
+                continue;
+            } else if engine.is_like(module, self.saw) {
+                (&mut applied.saws, offsets.saw_damage, Factor::ToolDamage)
+            } else if engine.is_like(module, self.vacuum) {
+                let slots = &mut applied.vacuums;
+                (slots, offsets.vacuum_ranges, Factor::VacuumRange)
+            } else {
+                continue;
+            };
+            let slots = slots.entry(module).or_default();
+            for (slot, offset) in slots.iter_mut().zip(places) {
+                // SAFETY: Passed on to the caller. The values are properties of this tool.
+                unsafe { self.replace(slot, module + offset, options.scaled_f32(factor)) };
+            }
+        }
+    }
+
+    /// The game can only switch its displays over, so this happens once.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing controller.
+    unsafe fn apply_to_hud(&self, controller: usize, options: &Options, applied: &mut Applied) {
+        let on = options.is_on(Switch::HideHud);
+        if on == (applied.hidden_hud == Some(controller)) {
+            return;
+        }
+        let engine = self.game.engine();
+        // SAFETY: Passed on to the caller.
+        let is_done = debug::component(engine, controller).is_ok_and(|component| unsafe {
+            component.flag(engine, "HUDDisabled") == Ok(on)
+                || component.call(engine, "ToggleHUD", ()).is_ok()
+        });
+        if is_done || !on {
+            applied.hidden_hud = on.then_some(controller);
         }
     }
 
@@ -1115,6 +1376,21 @@ impl Mods {
     }
 }
 
+/// An entry in the map with the values of the drones.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DroneStats {
+    kind: u8,
+    /// For moving and for watering
+    costs: [f32; 2],
+    rest: [u32; 7],
+    /// For the search in the map
+    links: [i32; 2],
+}
+
+// SAFETY: Only numbers.
+unsafe impl Plain for DroneStats {}
+
 /// Without damage in god mode, otherwise as the game wants it.
 fn damage_scale(is_god: bool) -> impl Fn(f32) -> f32 {
     move |scale| if is_god { 0.0 } else { scale }
@@ -1126,12 +1402,7 @@ fn properties<const N: usize>(
     object: usize,
     names: [Missing; N],
 ) -> Result<[usize; N], Missing> {
-    let class = engine.class_of(object).ok_or("class")?;
-    let mut offsets = [0; N];
-    for (offset, name) in offsets.iter_mut().zip(names) {
-        *offset = engine.property(class, name)?;
-    }
-    Ok(offsets)
+    engine.properties_at(engine.class_of(object).ok_or("class")?, names)
 }
 
 #[cfg(test)]
@@ -1253,7 +1524,8 @@ mod tests {
                 Switch::FreeSeeds,
                 Switch::FreeDeliveries,
                 Switch::ToolWear,
-                Switch::GeneratorFuel
+                Switch::GeneratorFuel,
+                Switch::DroneSupplies
             ]
         );
         let factors = Factor::ALL.into_iter().filter(|it| it.is_host_only());
@@ -1263,7 +1535,10 @@ mod tests {
                 Factor::DaySpeed,
                 Factor::GameSpeed,
                 Factor::CropYield,
-                Factor::ResourceYield
+                Factor::ResourceYield,
+                Factor::MachineSpeed,
+                Factor::ToolDamage,
+                Factor::VacuumRange
             ]
         );
     }
@@ -1271,7 +1546,23 @@ mod tests {
     #[test]
     fn structures_match_the_game() {
         assert_eq!(size_of::<GetObject>(), 0x10);
-        assert_eq!(std::mem::offset_of!(TimeDilation, value), 0x8);
+        assert_eq!(offset_of!(TimeDilation, value), 0x8);
+        assert_eq!(size_of::<DroneStats>(), 0x30);
+        assert_eq!(offset_of!(DroneStats, costs), 0x4);
+    }
+
+    #[test]
+    fn faster_machines_wait_less() {
+        let mut options = Options::default();
+        assert_eq!(options.shortened(Factor::MachineSpeed)(0.4), 0.4);
+        options.set_percent(Factor::MachineSpeed, 400);
+        assert_eq!(options.shortened(Factor::MachineSpeed)(1.0), 0.25);
+    }
+
+    fn game_state(mods: &Mods, controller: usize) -> usize {
+        let engine = mods.game.engine();
+        let component = debug::component(engine, controller).unwrap();
+        component.object(engine, "GameState").unwrap()
     }
 
     /// Needs the running game with a loaded save. Only reads.
@@ -1313,6 +1604,30 @@ mod tests {
         println!("stable tilt: {tilt:?}");
         for (name, offset) in TOWING.into_iter().zip(offsets.towing) {
             println!("{name}: {:?}", mods.read::<f32>(mech + offset));
+        }
+        let endless = mods.read::<u8>(
+            engine.pointer(player + offsets.player_movement).unwrap() + offsets.stamina,
+        );
+        println!("endless stamina: {endless:?}");
+        let modules = mods.read::<Array>(mech + offsets.modules).unwrap();
+        for module in engine.items::<usize>(modules).unwrap() {
+            for (default, names, offsets) in [
+                (mods.saw, SAW_DAMAGE, offsets.saw_damage),
+                (mods.vacuum, VACUUM_RANGES, offsets.vacuum_ranges),
+            ] {
+                if module != 0 && engine.is_like(module, default) {
+                    for (name, offset) in names.into_iter().zip(offsets) {
+                        println!("{name}: {:?}", mods.read::<f32>(module + offset));
+                    }
+                }
+            }
+        }
+        let state = game_state(&mods, controller);
+        let drones = engine.pointer(state + offsets.drones).unwrap();
+        let costs = mods.drone_costs(drones);
+        assert!(!costs.is_empty());
+        for place in costs {
+            println!("drone costs: {:?}", mods.read::<f32>(place));
         }
         let instance = game.instance().unwrap();
         for (name, offset) in YIELDS.into_iter().zip(offsets.yields) {

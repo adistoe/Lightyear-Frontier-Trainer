@@ -423,7 +423,9 @@ impl Controls {
         for section in [
             Section::Supplies,
             Section::Driving,
+            Section::Tools,
             Section::Costs,
+            Section::Machines,
             Section::Crops,
             Section::Field,
             Section::Animals,

@@ -43,6 +43,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
     match section {
         Section::Abilities => &[
             Choice::Switch(Switch::PlayerGod),
+            Choice::Switch(Switch::Stamina),
             Choice::Switch(Switch::Jumps),
             Choice::Switch(Switch::Jetpack),
             Choice::Factor(Factor::PlayerSpeed),
@@ -70,11 +71,19 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Factor(Factor::Capacity),
             Choice::Action(Action::Upright),
         ],
+        Section::Tools => &[
+            Choice::Factor(Factor::ToolDamage),
+            Choice::Factor(Factor::VacuumRange),
+        ],
         Section::Costs => &[
             Choice::Switch(Switch::FreeCosts),
             Choice::Switch(Switch::FreeSeeds),
             Choice::Switch(Switch::FreeDeliveries),
+        ],
+        Section::Machines => &[
             Choice::Switch(Switch::GeneratorFuel),
+            Choice::Switch(Switch::DroneSupplies),
+            Choice::Factor(Factor::MachineSpeed),
         ],
         Section::Crops => &[
             Choice::Factor(Factor::CropYield),
@@ -102,6 +111,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Action(Action::Merchant),
         ],
         Section::View => &[
+            Choice::Switch(Switch::HideHud),
             Choice::Action(Action::Camera),
             Choice::Action(Action::Reveal),
         ],

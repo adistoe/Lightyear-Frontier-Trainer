@@ -388,6 +388,19 @@ impl Engine {
             .ok_or(name)
     }
 
+    /// Where several properties are in the objects of a class.
+    pub fn properties_at<const N: usize>(
+        &self,
+        class: usize,
+        names: [Missing; N],
+    ) -> Result<[usize; N], Missing> {
+        let mut offsets = [0; N];
+        for (offset, name) in offsets.iter_mut().zip(names) {
+            *offset = self.property(class, name)?;
+        }
+        Ok(offsets)
+    }
+
     /// The content of a list.
     pub fn items<T: Plain>(&self, array: Array) -> Option<Vec<T>> {
         let count = usize::try_from(array.count).ok()?;

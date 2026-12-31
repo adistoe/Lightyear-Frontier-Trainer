@@ -59,8 +59,13 @@ impl Page {
         match self {
             Self::Player => &[Section::Abilities, Section::Places],
             Self::Mech => &[Section::Supplies, Section::Driving],
-            Self::Farm => &[Section::Costs, Section::Crops],
-            Self::World => &[Section::Time, Section::Weather],
+            Self::Farm => &[
+                Section::Costs,
+                Section::Crops,
+                Section::Field,
+                Section::Animals,
+            ],
+            Self::World => &[Section::Time, Section::Weather, Section::View],
             Self::Inventory => &[Section::Items],
             Self::Activity => &[Section::Events],
             Self::Settings => &[Section::Settings],
@@ -92,15 +97,18 @@ pub enum Section {
     Driving,
     Costs,
     Crops,
+    Field,
+    Animals,
     Time,
     Weather,
+    View,
     Items,
     Events,
     Settings,
 }
 
 impl Section {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 14;
 
     /// The title above the card, `None` if that of the page is enough.
     pub fn title(self) -> Option<&'static str> {
@@ -111,8 +119,11 @@ impl Section {
             Self::Driving => Some("Movement and weight"),
             Self::Costs => Some("Costs"),
             Self::Crops => Some("Crops and resources"),
+            Self::Field => Some("New field"),
+            Self::Animals => Some("Animals"),
             Self::Time => Some("Time"),
             Self::Weather => Some("Weather and money"),
+            Self::View => Some("Map and view"),
             Self::Items | Self::Events | Self::Settings => None,
         }
     }

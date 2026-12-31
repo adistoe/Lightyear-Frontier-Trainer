@@ -46,6 +46,9 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Costs", "Kosten"),
     ("Crops and resources", "Pflanzen und Rohstoffe"),
     ("Weather and money", "Wetter und Geld"),
+    ("New field", "Neues Feld"),
+    ("Animals", "Tiere"),
+    ("Map and view", "Karte und Ansicht"),
     // Connection
     (
         "Waiting for Lightyear Frontier …",
@@ -180,6 +183,82 @@ pub const TEXTS: &[(&str, &str)] = &[
     (
         "This version of the game does not fit the actions.",
         "Diese Version des Spiels passt nicht zu den Aktionen.",
+    ),
+    ("Clean", "Reinigen"),
+    ("Clean the mech", "Mech reinigen"),
+    ("The mech is clean.", "Der Mech ist sauber."),
+    ("Get effects", "Effekte holen"),
+    (
+        "Effects of a cozy home",
+        "Effekte eines gemütlichen Zuhauses",
+    ),
+    ("Level {0}", "Stufe {0}"),
+    ("You feel cozy.", "Du fühlst dich behaglich."),
+    ("Skip", "Überspringen"),
+    ("Skip to the next day", "Zum nächsten Tag springen"),
+    ("The next day begins.", "Der nächste Tag beginnt."),
+    ("Set time", "Zeit setzen"),
+    ("Time of day", "Tageszeit"),
+    ("The time of day is set.", "Die Tageszeit ist gesetzt."),
+    ("Restock", "Auffüllen"),
+    ("Restock the merchant", "Angebot des Händlers auffüllen"),
+    ("The merchant has new goods.", "Der Händler hat neue Ware."),
+    ("Stop", "Beenden"),
+    ("Stop the current hazard", "Aktuelle Gefahr beenden"),
+    ("The hazard is over.", "Die Gefahr ist vorbei."),
+    (
+        "There is no hazard right now.",
+        "Es gibt gerade keine Gefahr.",
+    ),
+    ("Reveal", "Aufdecken"),
+    ("Reveal all regions", "Alle Regionen aufdecken"),
+    (
+        "Reveal all regions on the map? This stays in the save and cannot be undone.",
+        "Alle Regionen auf der Karte aufdecken? Das bleibt im Spielstand und lässt sich nicht rückgängig machen.",
+    ),
+    (
+        "All regions are revealed.",
+        "Alle Regionen sind aufgedeckt.",
+    ),
+    ("Feed", "Füttern"),
+    (
+        "Feed and water all animals",
+        "Alle Tiere füttern und tränken",
+    ),
+    (
+        "The game feeds and waters all animals.",
+        "Das Spiel füttert und tränkt alle Tiere.",
+    ),
+    (
+        "Let all animals grow up",
+        "Alle Tiere erwachsen werden lassen",
+    ),
+    (
+        "The game lets all animals grow up.",
+        "Das Spiel lässt alle Tiere erwachsen werden.",
+    ),
+    ("Pet", "Streicheln"),
+    ("Pet all animals", "Alle Tiere streicheln"),
+    (
+        "The game pets all animals.",
+        "Das Spiel streichelt alle Tiere.",
+    ),
+    ("Columns and rows", "Spalten und Reihen"),
+    ("Field in front of you", "Feld vor dir"),
+    ("Lay out", "Anlegen"),
+    (
+        "The game lays out the field.",
+        "Das Spiel legt das Feld an.",
+    ),
+    ("Free camera", "Freie Kamera"),
+    ("On / off", "Ein / aus"),
+    (
+        "The camera is free. Click again to go back.",
+        "Die Kamera ist frei. Klick nochmals, um zurückzukehren.",
+    ),
+    (
+        "You control your character again.",
+        "Du steuerst wieder deine Figur.",
     ),
     // Places
     (

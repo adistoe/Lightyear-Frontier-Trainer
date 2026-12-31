@@ -42,6 +42,8 @@ const MONEY_DIGITS: usize = 9;
 /// Such as "× 12.75"
 const FACTOR_LENGTH: usize = 8;
 pub const PLACE_LENGTH: usize = 40;
+const FIELD_SIZE_DIGITS: usize = 2;
+const FIELD_SIZE: &str = "4";
 
 /// The numbers of the controls that send commands.
 pub mod id {
@@ -73,14 +75,14 @@ pub mod id {
     /// The first of the switches
     pub const SWITCH: u16 = 200;
     /// The first of the fields with factors, and of the buttons next to them
-    pub const FACTOR: u16 = 220;
-    pub const MINUS: u16 = 230;
-    pub const PLUS: u16 = 240;
+    pub const FACTOR: u16 = 240;
+    pub const MINUS: u16 = 260;
+    pub const PLUS: u16 = 280;
     /// The first of the pages in the sidebar
-    pub const PAGE: u16 = 250;
+    pub const PAGE: u16 = 300;
     /// The first of the buttons with actions, and of the lists next to them
-    pub const ACTION: u16 = 260;
-    pub const LIST: u16 = 270;
+    pub const ACTION: u16 = 320;
+    pub const LIST: u16 = 350;
 }
 
 /// Controls that are treated alike.
@@ -128,6 +130,9 @@ pub struct Controls {
     pub action_labels: [Window; Action::COUNT],
     pub actions: [Window; Action::COUNT],
     pub lists: [Option<Combo>; Action::COUNT],
+    /// The columns and rows of a new field
+    pub field_size_label: Window,
+    pub field_size: [Window; 2],
     /// The saved places
     pub places_label: Window,
     pub places: Combo,
@@ -367,9 +372,17 @@ impl Controls {
         let (mut minus, mut plus) = (factors, factors);
         let (mut action_labels, mut actions) = ([none; Action::COUNT], [none; Action::COUNT]);
         let mut lists = [None; Action::COUNT];
+        let (mut field_size_label, mut field_size) = (none, [none; 2]);
         let mut create_choices = |b: &mut Builder, section| {
             b.section = Some(section);
             titles[section as usize] = section.title().map(|title| b.title(title));
+            if section == Section::Field {
+                field_size_label = b.label("Columns and rows");
+                field_size = [(); 2].map(|()| {
+                    let style = (ES_NUMBER | ES_CENTER) as u32;
+                    b.field(FIELD_SIZE, style, FIELD_SIZE_DIGITS, id::NONE)
+                });
+            }
             for choice in choices(section) {
                 match *choice {
                     Choice::Switch(switch) => {
@@ -412,6 +425,8 @@ impl Controls {
             Section::Driving,
             Section::Costs,
             Section::Crops,
+            Section::Field,
+            Section::Animals,
             Section::Time,
             Section::Weather,
         ] {
@@ -422,6 +437,7 @@ impl Controls {
         let money_hint = b.hint(MONEY_HINT);
         let money = b.field("", number, MONEY_DIGITS, id::MONEY);
         let set_money = b.button("Set money", id::SET_MONEY);
+        create_choices(&mut b, Section::View);
         b.section = Some(Section::Items);
         let search = b.field("", 0, 50, id::SEARCH);
         let clear = b.plain_button("×", id::CLEAR);
@@ -470,6 +486,8 @@ impl Controls {
             action_labels,
             actions,
             lists,
+            field_size_label,
+            field_size,
             places_label,
             places,
             chosen_label,

@@ -72,7 +72,7 @@ impl Layout {
     }
 }
 
-const MANY_CONTROLS: i32 = 130;
+const MANY_CONTROLS: i32 = 180;
 
 // Sizes in pixels at 100 %
 const SIDEBAR: i32 = 184;
@@ -228,6 +228,18 @@ impl Rows<'_, '_> {
         }
         self.name(label, y, end);
         on.field(field, right - width, y + on.s(5), width);
+    }
+
+    /// Two number fields side by side.
+    fn two_fields(&mut self, label: Window, fields: [Window; 2]) {
+        let y = self.next();
+        let (on, right) = (self.on, self.area.right());
+        let (width, gap) = (on.s(63), on.s(4));
+        let left = right - 2 * width - gap;
+        self.name(label, y, left);
+        for (field, x) in fields.into_iter().zip([left, right - width]) {
+            on.field(field, x, y + on.s(5), width);
+        }
     }
 
     fn choice(&mut self, choice: Choice) {
@@ -448,6 +460,9 @@ impl<'a> Arrangement<'a> {
             top: top + self.s(2),
             count: 0,
         };
+        if section == Section::Field {
+            rows.two_fields(controls.field_size_label, controls.field_size);
+        }
         for &choice in choices(section) {
             rows.choice(choice);
         }

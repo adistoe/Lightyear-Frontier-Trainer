@@ -11,8 +11,9 @@ use super::engine::{Array, Engine, Function, Missing};
 use super::generators::Generators;
 use super::inventory::Game;
 use super::memory::Plain;
-use super::{deliveries, seeds, wear};
+use super::{debug, deliveries, seeds, wear};
 use crate::app::run_on_main_within;
+use crate::log;
 
 const TIMEOUT: Duration = Duration::from_millis(300);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -640,6 +641,7 @@ impl Mods {
         // SAFETY: Runs on the main thread.
         run_on_main_within(EDIT_TIMEOUT, || unsafe {
             self.apply_now(&options, applied);
+            self.leave_free_camera();
         })
         .is_some()
     }
@@ -974,6 +976,25 @@ impl Mods {
                 let mut endless = known.contains(&tank).then_some(tank);
                 self.apply_to_tank(tank, on, &mut endless);
                 applied.generators.extend(endless);
+            }
+        }
+    }
+
+    /// Without the trainer, there is no button to get back from the free camera.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread.
+    unsafe fn leave_free_camera(&self) {
+        let engine = self.game.engine();
+        if let Some(controller) = self.game.controller()
+            && let Ok(component) = debug::component(engine, controller)
+            && component.is_camera_free(engine, controller)
+        {
+            // SAFETY: Passed on to the caller.
+            let result = unsafe { component.call(engine, "PossessFreeCam", ()) };
+            if let Err(missing) = result {
+                log!("Free camera: {missing} not found");
             }
         }
     }

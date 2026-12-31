@@ -46,6 +46,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::Jumps),
             Choice::Switch(Switch::Jetpack),
             Choice::Factor(Factor::PlayerSpeed),
+            Choice::Action(Action::Coziness),
         ],
         Section::Places => &[
             Choice::Switch(Switch::Teleport),
@@ -58,6 +59,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::Thrusters),
             Choice::Switch(Switch::Water),
             Choice::Action(Action::Repair),
+            Choice::Action(Action::Clean),
         ],
         Section::Driving => &[
             Choice::Switch(Switch::Boost),
@@ -81,12 +83,28 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Action(Action::Grow),
             Choice::Action(Action::Fertilize),
         ],
+        Section::Field => &[Choice::Action(Action::LayOut)],
+        Section::Animals => &[
+            Choice::Action(Action::FeedAnimals),
+            Choice::Action(Action::GrowAnimals),
+            Choice::Action(Action::PetAnimals),
+        ],
         Section::Time => &[
             Choice::Switch(Switch::FreezeTime),
             Choice::Factor(Factor::DaySpeed),
             Choice::Factor(Factor::GameSpeed),
+            Choice::Action(Action::TimeOfDay),
+            Choice::Action(Action::SkipDay),
         ],
-        Section::Weather => &[Choice::Action(Action::Weather)],
+        Section::Weather => &[
+            Choice::Action(Action::Weather),
+            Choice::Action(Action::Hazard),
+            Choice::Action(Action::Merchant),
+        ],
+        Section::View => &[
+            Choice::Action(Action::Camera),
+            Choice::Action(Action::Reveal),
+        ],
         Section::Items | Section::Events | Section::Settings => &[],
     }
 }
@@ -260,7 +278,7 @@ impl Ui {
         }
         self.show_money();
         if world.is_some() {
-            self.find_weathers();
+            self.find_names();
         }
         if self.options.is_guest() != was_guest {
             self.lock_host_only();
@@ -292,7 +310,12 @@ impl Ui {
                 list.0.enable(is_host);
             }
         }
-        controls.money_label.invalidate();
+        for control in controls.field_size {
+            control.enable(is_host);
+        }
+        for label in [controls.field_size_label, controls.money_label] {
+            label.invalidate();
+        }
         self.redraw_heads();
     }
 
@@ -305,7 +328,7 @@ impl Ui {
             && factors
                 .map(|factor| controls.factor_labels[factor as usize])
                 .chain(actions.map(|action| controls.action_labels[action as usize]))
-                .chain([controls.money_label])
+                .chain([controls.field_size_label, controls.money_label])
                 .any(|locked| locked == label)
     }
 

@@ -4,9 +4,12 @@
 
 use std::time::{Duration, Instant};
 
+use super::debug;
 use super::engine::{Array, Function, Missing, Name};
 use super::inventory::Game;
+use super::memory::Plain;
 use crate::app::run_on_main_within;
+use crate::log;
 
 const TIMEOUT: Duration = Duration::from_millis(300);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -101,8 +104,58 @@ pub enum CropWork {
     Fertilize(Fertilizer),
 }
 
+/// What the game can do with the functions of its developers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Work {
+    CleanMech,
+    /// The effects of a cozy home, by its level
+    Buffs(i32),
+    FeedAnimals,
+    GrowAnimals,
+    PetAnimals,
+    /// Crops in rows in front of the player
+    LayOut(Field),
+    /// In hours
+    SetTime(f32),
+    SkipDay,
+    Restock,
+    RevealRegions,
+}
+
+impl Work {
+    fn is_host_only(self) -> bool {
+        !matches!(self, Self::CleanMech | Self::Buffs(_))
+    }
+}
+
+/// Also the parameters of the function that creates it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Field {
+    pub columns: i32,
+    pub rows: i32,
+    pub plant: Name,
+}
+
+/// An entry in the table of the plants.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct PlantRow {
+    name: Name,
+    data: usize,
+    /// For the search in the table
+    links: [i32; 2],
+}
+
+// SAFETY: Only numbers.
+unsafe impl Plain for PlantRow {}
+
+/// Where a table of the engine has its rows: after the object itself and the type of the rows
+const TABLE_ROWS: usize = 0x30;
+
+/// Something of the game that is chosen by its name.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Weather {
+pub struct Named {
     pub name: Name,
     /// The name that the game uses internally, with spaces
     pub text: String,
@@ -288,6 +341,12 @@ struct SetWeather {
     skips_transition: u8,
 }
 
+#[repr(C)]
+struct GetHazard {
+    hazard: usize,
+    is_active: u8,
+}
+
 /// A callback without an object and a function
 const NO_CALLBACK: [u32; 4] = [u32::MAX, 0, 0, 0];
 
@@ -300,6 +359,9 @@ struct Offsets {
     pawn: usize,
     // Game state
     crops: usize,
+    hazards: usize,
+    // Crops
+    plants: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -319,6 +381,8 @@ struct Functions {
     water: Function<usize>,
     grow: Function<usize>,
     fertilize: Function<FertilizeCrops>,
+    active_hazard: Function<GetHazard>,
+    stop_hazard: Function<u8>,
 }
 
 /// Access to what the actions need.
@@ -337,14 +401,16 @@ impl Actions {
     /// Finds everything in the running game. Takes some time, but not on its main thread.
     pub fn find(game: Game) -> Result<Self, Missing> {
         let engine = game.engine();
-        let [statics, library, system, controller, state, crops] = engine.find_objects([
-            "Default__GameplayStatics",
-            "Default__MiscFunctionLibrary",
-            "Default__KismetSystemLibrary",
-            "Default__FarMechPlayerController",
-            "Default__FarMechGameStateBase",
-            "Default__CropManager",
-        ])?;
+        let [statics, library, system, controller, state, crops, hazards] =
+            engine.find_objects([
+                "Default__GameplayStatics",
+                "Default__MiscFunctionLibrary",
+                "Default__KismetSystemLibrary",
+                "Default__FarMechPlayerController",
+                "Default__FarMechGameStateBase",
+                "Default__CropManager",
+                "Default__HazardsManager",
+            ])?;
         let property = |object, name| {
             let class = engine.class_of(object).ok_or("class")?;
             engine.property(class, name)
@@ -359,6 +425,8 @@ impl Actions {
                 mech: property(controller, "MechCharacter")?,
                 pawn: property(controller, "Pawn")?,
                 crops: property(state, "CropManager")?,
+                hazards: property(state, "HazardsManager")?,
+                plants: property(crops, "SmallPlantTable")?,
             },
             functions: Functions {
                 game_mode: engine.function(statics, "GetGameMode")?,
@@ -376,6 +444,8 @@ impl Actions {
                 water: engine.function(crops, "Server_WaterAllCrops")?,
                 grow: engine.function(crops, "Server_GrowAllCrops")?,
                 fertilize: engine.function(crops, "Server_FertilizeAllCrops")?,
+                active_hazard: engine.function(hazards, "TryToGetActiveEvent")?,
+                stop_hazard: engine.function(hazards, "StopActiveEvent")?,
             },
         })
     }
@@ -648,9 +718,101 @@ impl Actions {
         .is_some()
     }
 
+    /// Returns whether the game has started the work.
+    pub fn work(&self, work: Work) -> bool {
+        let engine = self.game.engine();
+        // SAFETY: Runs on the main thread, and the objects were just looked up. The parameters are
+        // those of the functions.
+        let result = run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let controller = self.game.controller().ok_or("controller")?;
+            if work.is_host_only() {
+                self.host_state(controller).ok_or("game mode")?;
+            }
+            let debug = debug::component(engine, controller)?;
+            match work {
+                Work::CleanMech => debug.call(engine, "Server_CleanMech", ()),
+                Work::Buffs(level) => debug.call(engine, "Server_AddBuffs", level),
+                Work::FeedAnimals => debug.call(engine, "FeedAndWaterAllAnimals", ()),
+                Work::GrowAnimals => debug.call(engine, "GrowAllAnimals", ()),
+                Work::PetAnimals => debug.call(engine, "PetAllAnimals", ()),
+                Work::LayOut(field) => debug.call(engine, "Server_BuildSoilGrid", field),
+                Work::SetTime(hours) => debug.call(engine, "Server_SetTimeOfDay", hours),
+                Work::SkipDay => debug.call(engine, "Server_SkipDay", ()),
+                Work::Restock => debug.call(engine, "Server_RestockMerchant", ()),
+                Work::RevealRegions => debug.call(engine, "DiscoverAllRegions", ()),
+            }
+        });
+        if let Some(Err(missing)) = result {
+            log!("{work:?}: {missing} not found");
+        }
+        result == Some(Ok(()))
+    }
+
+    /// Ends the current hazard. Returns whether there was one, `None` if this is not possible.
+    pub fn stop_hazard(&self) -> Option<bool> {
+        let functions = &self.functions;
+        // SAFETY: Runs on the main thread, and the objects were just looked up.
+        run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let state = self.host_state(self.game.controller()?)?;
+            let hazards = self.game.engine().pointer(state + self.offsets.hazards)?;
+            let parameters = GetHazard {
+                hazard: 0,
+                is_active: 0,
+            };
+            let active = self.call(hazards, functions.active_hazard, parameters)?;
+            if active.is_active == 0 {
+                return Some(false);
+            }
+            self.call(hazards, functions.stop_hazard, 0).map(|_| true)
+        })
+        .flatten()
+    }
+
+    /// Lets the player fly the camera, or play again. Returns whether the camera is free now.
+    pub fn switch_camera(&self) -> Option<bool> {
+        let engine = self.game.engine();
+        // SAFETY: Runs on the main thread, and the objects were just looked up.
+        run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let controller = self.game.controller()?;
+            self.host_state(controller)?;
+            let debug = debug::component(engine, controller).ok()?;
+            debug.call(engine, "PossessFreeCam", ()).ok()?;
+            Some(debug.is_camera_free(engine, controller))
+        })
+        .flatten()
+    }
+
+    /// Every plant for a field. Empty until a save is loaded.
+    pub fn plants(&self) -> Vec<Named> {
+        // SAFETY: Runs on the main thread, and the objects were just looked up.
+        run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let state = self.host_state(self.game.controller()?)?;
+            self.plants_of(state)
+        })
+        .flatten()
+        .unwrap_or_default()
+    }
+
+    /// Only reads.
+    fn plants_of(&self, state: usize) -> Option<Vec<Named>> {
+        let engine = self.game.engine();
+        let crops = engine.pointer(state + self.offsets.crops)?;
+        let table = engine.pointer(crops + self.offsets.plants)?;
+        let rows = engine.memory.read::<Array>(table + TABLE_ROWS)?;
+        let rows = engine.items::<PlantRow>(rows)?.into_iter();
+        let plants = rows.filter(|row| row.data != 0).filter_map(|row| {
+            let text = spaced(&engine.name_text(row.name)?);
+            Some(Named {
+                name: row.name,
+                text,
+            })
+        });
+        Some(plants.collect())
+    }
+
     /// Every weather of the game. The list that the game creates for this stays in memory, so the
     /// result should be kept.
-    pub fn weathers(&self) -> Vec<Weather> {
+    pub fn weathers(&self) -> Vec<Named> {
         let engine = self.game.engine();
         // SAFETY: Runs on the main thread. The function only reads.
         let names = run_on_main_within(EDIT_TIMEOUT, || unsafe {
@@ -662,7 +824,7 @@ impl Actions {
             .filter(|&name| name != Name::default())
             .filter_map(|name| {
                 let text = spaced(&engine.name_text(name)?);
-                Some(Weather { name, text })
+                Some(Named { name, text })
             })
             .collect()
     }
@@ -732,6 +894,9 @@ mod tests {
         assert_eq!(offset_of!(FindHit, hit), 0x4C);
         assert_eq!(offset_of!(FindHit, colors), 0xD8);
         assert_eq!(offset_of!(FindHit, is_hit), 0xFC);
+        assert_eq!(size_of::<Field>(), 0x10);
+        assert_eq!(size_of::<PlantRow>(), 24);
+        assert_eq!(offset_of!(GetHazard, is_active), 8);
         assert_eq!(size_of::<FertilizeCrops>(), 16);
         assert_eq!(offset_of!(FertilizeCrops, level), 9);
         assert_eq!(size_of::<SetWeather>(), 20);
@@ -827,6 +992,18 @@ mod tests {
         let controller = game.controller().expect("no save is loaded");
         let pawn = actions.pawn(controller);
         println!("in the mech: {:?}", pawn.map(|(_, in_mech)| in_mech));
+        let engine = game.engine();
+        let debug = debug::component(engine, controller).unwrap();
+        println!("free camera: {}", debug.is_camera_free(engine, controller));
+        println!("displays hidden: {:?}", debug.flag(engine, "HUDDisabled"));
+        let plants = actions.plants_of(debug.object(engine, "GameState").unwrap());
+        let plants = plants.unwrap();
+        println!(
+            "plants: {:?}",
+            plants.iter().map(|it| &it.text).collect::<Vec<_>>()
+        );
+        assert!(!plants.is_empty());
+        debug.check(engine).unwrap();
         super::super::seeds::find(game.engine()).unwrap();
         super::super::deliveries::find(game.engine()).unwrap();
         super::super::wear::find(game.engine()).unwrap();

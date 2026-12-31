@@ -3,12 +3,19 @@
 use std::cell::{Cell, RefCell};
 
 use super::Ui;
+use super::dialog::Suggested;
+use super::inventory::parse_count;
 use super::places::{Journey, Place, load};
-use crate::game::actions::{Actions, CropWork, Fertilizer, Weather};
+use crate::game::actions::{Actions, CropWork, Fertilizer, Field, Named, Work};
 use crate::game::map::{Map, Mark};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
+
+/// The levels of a cozy home
+const LEVELS: usize = 5;
+/// The most rows and columns of a field
+const MOST_ROWS: i32 = 10;
 
 /// What a button does. The numbers are only used while the trainer runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,10 +26,22 @@ pub enum Action {
     Grow,
     Fertilize,
     Weather,
+    Clean,
+    Coziness,
+    SkipDay,
+    TimeOfDay,
+    Merchant,
+    Hazard,
+    Reveal,
+    FeedAnimals,
+    GrowAnimals,
+    PetAnimals,
+    LayOut,
+    Camera,
 }
 
 impl Action {
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 18;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Repair,
@@ -31,6 +50,18 @@ impl Action {
         Self::Grow,
         Self::Fertilize,
         Self::Weather,
+        Self::Clean,
+        Self::Coziness,
+        Self::SkipDay,
+        Self::TimeOfDay,
+        Self::Merchant,
+        Self::Hazard,
+        Self::Reveal,
+        Self::FeedAnimals,
+        Self::GrowAnimals,
+        Self::PetAnimals,
+        Self::LayOut,
+        Self::Camera,
     ];
 
     /// The text of the button. The title stands in front of it.
@@ -42,6 +73,18 @@ impl Action {
             Self::Grow => "Grow",
             Self::Fertilize => "Fertilize",
             Self::Weather => "Set weather",
+            Self::Clean => "Clean",
+            Self::Coziness => "Get effects",
+            Self::SkipDay => "Skip",
+            Self::TimeOfDay => "Set time",
+            Self::Merchant => "Restock",
+            Self::Hazard => "Stop",
+            Self::Reveal => "Reveal",
+            Self::FeedAnimals => "Feed",
+            Self::GrowAnimals => "Grow",
+            Self::PetAnimals => "Pet",
+            Self::LayOut => "Lay out",
+            Self::Camera => "On / off",
         }
     }
 
@@ -53,6 +96,18 @@ impl Action {
             Self::Grow => "Let all crops grow",
             Self::Fertilize => "Fertilize all crops",
             Self::Weather => "Weather",
+            Self::Clean => "Clean the mech",
+            Self::Coziness => "Effects of a cozy home",
+            Self::SkipDay => "Skip to the next day",
+            Self::TimeOfDay => "Time of day",
+            Self::Merchant => "Restock the merchant",
+            Self::Hazard => "Stop the current hazard",
+            Self::Reveal => "Reveal all regions",
+            Self::FeedAnimals => "Feed and water all animals",
+            Self::GrowAnimals => "Let all animals grow up",
+            Self::PetAnimals => "Pet all animals",
+            Self::LayOut => "Field in front of you",
+            Self::Camera => "Free camera",
         }
     }
 
@@ -60,20 +115,27 @@ impl Action {
     pub fn is_host_only(self) -> bool {
         match self {
             Self::Water | Self::Grow | Self::Fertilize | Self::Weather => true,
-            Self::Repair | Self::Upright => false,
+            Self::SkipDay | Self::TimeOfDay | Self::Merchant | Self::Hazard => true,
+            Self::Reveal | Self::LayOut | Self::Camera => true,
+            Self::FeedAnimals | Self::GrowAnimals | Self::PetAnimals => true,
+            Self::Repair | Self::Upright | Self::Clean | Self::Coziness => false,
         }
     }
 
     /// Whether the player chooses something from a list first.
     pub fn has_list(self) -> bool {
-        matches!(self, Self::Fertilize | Self::Weather)
+        matches!(
+            self,
+            Self::Fertilize | Self::Weather | Self::Coziness | Self::TimeOfDay | Self::LayOut
+        )
     }
 }
 
 pub struct ActionsView {
     pub game: Cell<Option<Actions>>,
     /// Empty until a save is loaded
-    weathers: RefCell<Vec<Weather>>,
+    weathers: RefCell<Vec<Named>>,
+    plants: RefCell<Vec<Named>>,
     pub places: RefCell<Vec<Place>>,
     pub map: Cell<Option<Map>>,
     /// What the player has set on the map
@@ -88,6 +150,7 @@ impl ActionsView {
         Self {
             game: Cell::default(),
             weathers: RefCell::default(),
+            plants: RefCell::default(),
             places: RefCell::new(load(settings)),
             map: Cell::default(),
             marks: RefCell::default(),
@@ -100,32 +163,53 @@ impl ActionsView {
 impl Ui {
     /// Fills the lists next to the buttons.
     pub fn show_action_lists(&self) {
-        if let Some(list) = self.controls.lists[Action::Fertilize as usize] {
-            let kinds = Fertilizer::ALL.map(|kind| t(kind.title()));
-            list.fill(kinds, list.selected().unwrap_or(0));
-        }
-        if let Some(list) = self.controls.lists[Action::Weather as usize] {
-            let texts: Vec<String> = if self.setup.off_screen {
-                ["Clear", "Rain", "Storm"].map(str::to_owned).into()
+        let fill = |action: Action, texts: Vec<String>| {
+            if let Some(list) = self.controls.lists[action as usize] {
+                list.fill(texts, list.selected().unwrap_or(0));
+            }
+        };
+        let names = |found: &RefCell<Vec<Named>>, examples: [&str; 3]| {
+            if self.setup.off_screen {
+                examples.map(str::to_owned).into()
             } else {
-                let weathers = self.actions.weathers.borrow();
-                weathers.iter().map(|it| it.text.clone()).collect()
-            };
-            list.fill(texts, list.selected().unwrap_or(0));
-        }
+                found.borrow().iter().map(|it| it.text.clone()).collect()
+            }
+        };
+        let view = &self.actions;
+        let kinds = Fertilizer::ALL.map(|kind| t(kind.title()).to_owned());
+        fill(Action::Fertilize, kinds.into());
+        let weathers = names(&view.weathers, ["Clear", "Rain", "Storm"]);
+        fill(Action::Weather, weathers);
+        let plants = names(&view.plants, ["Wheat", "Caroot", "Polyberry"]);
+        fill(Action::LayOut, plants);
+        let levels = (1..=LEVELS).map(|level| tf("Level {0}", &[&level]));
+        fill(Action::Coziness, levels.collect());
+        let hours = (0..24).map(|hour| format!("{hour:02}:00"));
+        fill(Action::TimeOfDay, hours.collect());
     }
 
-    /// The game knows its weather once a save is loaded.
-    pub fn find_weathers(&self) {
+    /// The game knows its weather and its plants once a save is loaded.
+    pub fn find_names(&self) {
         let view = &self.actions;
-        let is_known = !view.weathers.borrow().is_empty();
-        let Some(actions) = view.game.get().filter(|_| !is_known) else {
+        let Some(actions) = view.game.get() else {
             return;
         };
-        let weathers = actions.weathers();
-        log!("Weather: {} kinds", weathers.len());
-        view.weathers.replace(weathers);
+        if view.weathers.borrow().is_empty() {
+            let weathers = actions.weathers();
+            log!("Weather: {} kinds", weathers.len());
+            view.weathers.replace(weathers);
+        }
+        if view.plants.borrow().is_empty() {
+            let plants = actions.plants();
+            log!("Plants: {} kinds", plants.len());
+            view.plants.replace(plants);
+        }
         self.show_action_lists();
+    }
+
+    /// The number of the entry that is chosen next to a button.
+    fn chosen_entry(&self, action: Action) -> Option<usize> {
+        self.controls.lists[action as usize]?.selected()
     }
 
     pub fn run_action(&self, action: Action) {
@@ -135,14 +219,103 @@ impl Ui {
             Action::Water => self.tend_crops(CropWork::Water),
             Action::Grow => self.tend_crops(CropWork::Grow),
             Action::Fertilize => {
-                let list = self.controls.lists[action as usize];
-                let index = list.and_then(|list| list.selected());
+                let index = self.chosen_entry(action);
                 if let Some(&kind) = index.and_then(|index| Fertilizer::ALL.get(index)) {
                     self.tend_crops(CropWork::Fertilize(kind));
                 }
             }
+            Action::Clean => self.work(Work::CleanMech, "The mech is clean."),
+            Action::Coziness => {
+                if let Some(index) = self.chosen_entry(action) {
+                    let level = index as i32 + 1;
+                    self.work(Work::Buffs(level), "You feel cozy.");
+                }
+            }
+            Action::SkipDay => self.work(Work::SkipDay, "The next day begins."),
+            Action::TimeOfDay => {
+                if let Some(hour) = self.chosen_entry(action) {
+                    self.work(Work::SetTime(hour as f32), "The time of day is set.");
+                }
+            }
+            Action::Merchant => self.work(Work::Restock, "The merchant has new goods."),
+            Action::Hazard => self.stop_hazard(),
+            Action::Reveal => {
+                let question = t(
+                    "Reveal all regions on the map? This stays in the save and cannot be undone.",
+                );
+                if self.ask(t(action.title()), question, Suggested::No) {
+                    self.work(Work::RevealRegions, "All regions are revealed.");
+                }
+            }
+            Action::FeedAnimals => {
+                self.work(Work::FeedAnimals, "The game feeds and waters all animals.");
+            }
+            Action::GrowAnimals => {
+                self.work(Work::GrowAnimals, "The game lets all animals grow up.");
+            }
+            Action::PetAnimals => self.work(Work::PetAnimals, "The game pets all animals."),
+            Action::LayOut => self.lay_out(),
+            Action::Camera => self.switch_camera(),
             Action::Weather => self.set_weather(),
         }
+    }
+
+    /// Reports the text if the game does the work.
+    fn work(&self, work: Work, text: &'static str) {
+        let actions = self.actions.game.get();
+        let is_done = actions.is_some_and(|actions| actions.work(work));
+        log!("{work:?}: {is_done}");
+        self.report(t(if is_done {
+            text
+        } else {
+            "This is not possible right now."
+        }));
+    }
+
+    /// The size of the field comes from the two number fields.
+    fn lay_out(&self) {
+        let size = self.controls.field_size.map(|control| {
+            let count = parse_count(&control.text());
+            count.unwrap_or(1).clamp(1, MOST_ROWS)
+        });
+        for (control, count) in self.controls.field_size.into_iter().zip(size) {
+            control.update_text(&count.to_string());
+        }
+        let index = self.chosen_entry(Action::LayOut);
+        let plant = index.and_then(|index| Some(self.actions.plants.borrow().get(index)?.name));
+        let Some(plant) = plant else {
+            self.report(t("This is not possible right now."));
+            return;
+        };
+        let [columns, rows] = size;
+        let field = Field {
+            columns,
+            rows,
+            plant,
+        };
+        self.work(Work::LayOut(field), "The game lays out the field.");
+    }
+
+    fn stop_hazard(&self) {
+        let actions = self.actions.game.get();
+        let result = actions.and_then(|actions| actions.stop_hazard());
+        log!("Hazard: {result:?}");
+        self.report(t(match result {
+            Some(true) => "The hazard is over.",
+            Some(false) => "There is no hazard right now.",
+            None => "This is not possible right now.",
+        }));
+    }
+
+    fn switch_camera(&self) {
+        let actions = self.actions.game.get();
+        let result = actions.and_then(|actions| actions.switch_camera());
+        log!("Free camera: {result:?}");
+        self.report(t(match result {
+            Some(true) => "The camera is free. Click again to go back.",
+            Some(false) => "You control your character again.",
+            None => "This is not possible right now.",
+        }));
     }
 
     fn set_upright(&self) {
@@ -171,10 +344,9 @@ impl Ui {
     }
 
     fn set_weather(&self) {
-        let list = self.controls.lists[Action::Weather as usize];
-        let index = list.and_then(|list| list.selected());
+        let index = self.chosen_entry(Action::Weather);
         let weather = index.and_then(|index| self.actions.weathers.borrow().get(index).cloned());
-        let is_done = |weather: &Weather| {
+        let is_done = |weather: &Named| {
             let actions = self.actions.game.get();
             actions.is_some_and(|actions| actions.set_weather(weather.name))
         };

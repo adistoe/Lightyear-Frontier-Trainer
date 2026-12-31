@@ -81,7 +81,9 @@ The pages, and what else is good to know:
   - Set the money.
   - Hide the displays of the game, for example for pictures.
   - Fly around with a free camera. Click the button again to go back. Your character stays where it is.
-  - Reveal all regions on the map. This stays in the save, so the trainer asks first.
+  - Uncover the whole map, so that no fog hides it.
+  - Reveal all regions on the map, with their names and details. Like uncovering the map, this stays in the
+    save, so the trainer asks first.
 - When you play together, only the host can use the god modes, protect or improve the tools and change the farm
   and the world, except for hiding the displays. For guests they are greyed out; everything else also works as a guest.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the

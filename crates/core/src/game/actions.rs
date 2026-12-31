@@ -360,6 +360,7 @@ struct Offsets {
     // Game state
     crops: usize,
     hazards: usize,
+    map: usize,
     // Crops
     plants: usize,
 }
@@ -383,6 +384,7 @@ struct Functions {
     fertilize: Function<FertilizeCrops>,
     active_hazard: Function<GetHazard>,
     stop_hazard: Function<u8>,
+    clear_fog: Function<()>,
 }
 
 /// Access to what the actions need.
@@ -401,16 +403,25 @@ impl Actions {
     /// Finds everything in the running game. Takes some time, but not on its main thread.
     pub fn find(game: Game) -> Result<Self, Missing> {
         let engine = game.engine();
-        let [statics, library, system, controller, state, crops, hazards] =
-            engine.find_objects([
-                "Default__GameplayStatics",
-                "Default__MiscFunctionLibrary",
-                "Default__KismetSystemLibrary",
-                "Default__FarMechPlayerController",
-                "Default__FarMechGameStateBase",
-                "Default__CropManager",
-                "Default__HazardsManager",
-            ])?;
+        let [
+            statics,
+            library,
+            system,
+            controller,
+            state,
+            crops,
+            hazards,
+            map,
+        ] = engine.find_objects([
+            "Default__GameplayStatics",
+            "Default__MiscFunctionLibrary",
+            "Default__KismetSystemLibrary",
+            "Default__FarMechPlayerController",
+            "Default__FarMechGameStateBase",
+            "Default__CropManager",
+            "Default__HazardsManager",
+            "Default__WorldMapManager",
+        ])?;
         let property = |object, name| {
             let class = engine.class_of(object).ok_or("class")?;
             engine.property(class, name)
@@ -426,6 +437,7 @@ impl Actions {
                 pawn: property(controller, "Pawn")?,
                 crops: property(state, "CropManager")?,
                 hazards: property(state, "HazardsManager")?,
+                map: property(state, "WorldMapManager")?,
                 plants: property(crops, "SmallPlantTable")?,
             },
             functions: Functions {
@@ -446,6 +458,7 @@ impl Actions {
                 fertilize: engine.function(crops, "Server_FertilizeAllCrops")?,
                 active_hazard: engine.function(hazards, "TryToGetActiveEvent")?,
                 stop_hazard: engine.function(hazards, "StopActiveEvent")?,
+                clear_fog: engine.function(map, "ClearAllFog")?,
             },
         })
     }
@@ -768,6 +781,18 @@ impl Actions {
         .flatten()
     }
 
+    /// Removes the fog from the map. Returns whether the game has done it.
+    pub fn uncover_map(&self) -> bool {
+        // SAFETY: Runs on the main thread, and the objects were just looked up.
+        run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let state = self.host_state(self.game.controller()?)?;
+            let map = self.game.engine().pointer(state + self.offsets.map)?;
+            self.call(map, self.functions.clear_fog, ())
+        })
+        .flatten()
+        .is_some()
+    }
+
     /// Lets the player fly the camera, or play again. Returns whether the camera is free now.
     pub fn switch_camera(&self) -> Option<bool> {
         let engine = self.game.engine();
@@ -996,7 +1021,9 @@ mod tests {
         let debug = debug::component(engine, controller).unwrap();
         println!("free camera: {}", debug.is_camera_free(engine, controller));
         println!("displays hidden: {:?}", debug.flag(engine, "HUDDisabled"));
-        let plants = actions.plants_of(debug.object(engine, "GameState").unwrap());
+        let state = debug.object(engine, "GameState").unwrap();
+        assert!(engine.pointer(state + actions.offsets.map).is_some());
+        let plants = actions.plants_of(state);
         let plants = plants.unwrap();
         println!(
             "plants: {:?}",

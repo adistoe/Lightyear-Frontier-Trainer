@@ -33,6 +33,7 @@ pub enum Action {
     Merchant,
     Hazard,
     Reveal,
+    Uncover,
     FeedAnimals,
     GrowAnimals,
     PetAnimals,
@@ -41,7 +42,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 19;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Repair,
@@ -57,6 +58,7 @@ impl Action {
         Self::Merchant,
         Self::Hazard,
         Self::Reveal,
+        Self::Uncover,
         Self::FeedAnimals,
         Self::GrowAnimals,
         Self::PetAnimals,
@@ -80,6 +82,7 @@ impl Action {
             Self::Merchant => "Restock",
             Self::Hazard => "Stop",
             Self::Reveal => "Reveal",
+            Self::Uncover => "Uncover",
             Self::FeedAnimals => "Feed",
             Self::GrowAnimals => "Grow",
             Self::PetAnimals => "Pet",
@@ -103,6 +106,7 @@ impl Action {
             Self::Merchant => "Restock the merchant",
             Self::Hazard => "Stop the current hazard",
             Self::Reveal => "Reveal all regions",
+            Self::Uncover => "Uncover the whole map",
             Self::FeedAnimals => "Feed and water all animals",
             Self::GrowAnimals => "Let all animals grow up",
             Self::PetAnimals => "Pet all animals",
@@ -116,7 +120,7 @@ impl Action {
         match self {
             Self::Water | Self::Grow | Self::Fertilize | Self::Weather => true,
             Self::SkipDay | Self::TimeOfDay | Self::Merchant | Self::Hazard => true,
-            Self::Reveal | Self::LayOut | Self::Camera => true,
+            Self::Reveal | Self::Uncover | Self::LayOut | Self::Camera => true,
             Self::FeedAnimals | Self::GrowAnimals | Self::PetAnimals => true,
             Self::Repair | Self::Upright | Self::Clean | Self::Coziness => false,
         }
@@ -247,6 +251,7 @@ impl Ui {
                     self.work(Work::RevealRegions, "All regions are revealed.");
                 }
             }
+            Action::Uncover => self.uncover_map(),
             Action::FeedAnimals => {
                 self.work(Work::FeedAnimals, "The game feeds and waters all animals.");
             }
@@ -294,6 +299,22 @@ impl Ui {
             plant,
         };
         self.work(Work::LayOut(field), "The game lays out the field.");
+    }
+
+    fn uncover_map(&self) {
+        let question =
+            t("Remove the fog from the whole map? This stays in the save and cannot be undone.");
+        if !self.ask(t(Action::Uncover.title()), question, Suggested::No) {
+            return;
+        }
+        let actions = self.actions.game.get();
+        let is_done = actions.is_some_and(|actions| actions.uncover_map());
+        log!("Map uncovered: {is_done}");
+        self.report(t(if is_done {
+            "The whole map is visible."
+        } else {
+            "This is not possible right now."
+        }));
     }
 
     fn stop_hazard(&self) {

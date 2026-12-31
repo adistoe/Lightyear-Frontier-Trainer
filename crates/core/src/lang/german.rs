@@ -224,6 +224,13 @@ pub const TEXTS: &[(&str, &str)] = &[
         "There is no hazard right now.",
         "Es gibt gerade keine Gefahr.",
     ),
+    ("Uncover", "Aufdecken"),
+    ("Uncover the whole map", "Ganze Karte aufdecken"),
+    (
+        "Remove the fog from the whole map? This stays in the save and cannot be undone.",
+        "Den Nebel von der ganzen Karte entfernen? Das bleibt im Spielstand und lässt sich nicht rückgängig machen.",
+    ),
+    ("The whole map is visible.", "Die ganze Karte ist sichtbar."),
     ("Reveal", "Aufdecken"),
     ("Reveal all regions", "Alle Regionen aufdecken"),
     (

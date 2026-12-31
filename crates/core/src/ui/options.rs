@@ -113,6 +113,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
         Section::View => &[
             Choice::Switch(Switch::HideHud),
             Choice::Action(Action::Camera),
+            Choice::Action(Action::Uncover),
             Choice::Action(Action::Reveal),
         ],
         Section::Items | Section::Events | Section::Settings => &[],

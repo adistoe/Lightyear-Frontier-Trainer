@@ -12,8 +12,8 @@ use windows_sys::Win32::UI::Controls::SetScrollInfo;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BeginDeferWindowPos, DeferWindowPos, EndDeferWindowPos, GetSystemMetrics, HDWP, SB_VERT,
     SCROLLINFO, SET_WINDOW_POS_FLAGS, SIF_DISABLENOSCROLL, SIF_PAGE, SIF_POS, SIF_RANGE,
-    SM_CXVSCROLL, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW,
+    SM_CXVSCROLL, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos,
 };
 
 use super::Ui;
@@ -637,6 +637,14 @@ impl Ui {
         };
         // SAFETY: The structure is complete.
         unsafe { SetScrollInfo(self.content.0, SB_VERT, &info, 1) };
+        // Windows does not always make room for a new scroll bar, or take it back.
+        let (outside, inside) = (self.content.rect(), self.content.client_rect());
+        let has_room = outside.right - outside.left > inside.right;
+        if has_room != (total > visible) {
+            let flags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            // SAFETY: Works with any handle.
+            unsafe { SetWindowPos(self.content.0, null_mut(), 0, 0, 0, 0, flags) };
+        }
     }
 
     pub fn scroll_position(&self) -> i32 {

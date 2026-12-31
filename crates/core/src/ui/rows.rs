@@ -145,7 +145,7 @@ pub fn on_table_head(message: Message) -> Option<LRESULT> {
     let header = message.window;
     match message.id {
         WM_MOUSEMOVE => {
-            let x = i32::from(message.lparam as u16 as i16);
+            let x = message.point().x;
             let title = headings(header)
                 .take(Column::ALL.len())
                 .position(|heading| (heading.rect.left..heading.rect.right).contains(&x));

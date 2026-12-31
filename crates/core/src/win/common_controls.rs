@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use trainer_common::module::Module;
 use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::{
-    GetLastError, HINSTANCE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, WPARAM,
+    GetLastError, HINSTANCE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
@@ -143,6 +143,15 @@ impl Message {
         };
         // SAFETY: The parameters are those of the message that is being handled.
         unsafe { (functions.def_subclass)(self.window.0, self.id, self.wparam, self.lparam) }
+    }
+
+    /// The mouse position in the control.
+    pub fn point(self) -> POINT {
+        let (x, y) = (self.lparam as u16 as i16, (self.lparam >> 16) as u16 as i16);
+        POINT {
+            x: x.into(),
+            y: y.into(),
+        }
     }
 }
 

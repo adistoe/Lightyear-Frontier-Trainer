@@ -40,7 +40,8 @@ impl Ui {
         lang::select(&code);
         self.main.set_text(&format!("{TITLE} ({VERSION})"));
         for (control, text) in &controls.groups.translated {
-            control.set_text(t(text));
+            // Names of rows need no colon.
+            control.set_text(t(text).trim_end_matches(':'));
         }
         for (index, title) in ["Time", "Event"].into_iter().enumerate() {
             controls.log.set_column_title(index, t(title));

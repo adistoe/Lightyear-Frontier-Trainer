@@ -1,11 +1,11 @@
-//! The sections with the options of the player, the mech and the world.
+//! The options of the player, the mech, the farm and the world.
 
 use std::cell::{Cell, RefCell};
 
 use super::Ui;
 use super::actions::Action;
 use super::inventory::parse_count;
-use super::sections::Section;
+use super::sections::{Page, Section};
 use crate::app::is_in_game;
 use crate::game::actions::Actions;
 use crate::game::map::Map;
@@ -29,14 +29,6 @@ pub enum Choice {
 }
 
 impl Choice {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Factor(factor) => factor.title(),
-            Self::Switch(switch) => switch.title(),
-            Self::Action(action) => action.title(),
-        }
-    }
-
     fn is_host_only(self) -> bool {
         match self {
             Self::Factor(factor) => factor.is_host_only(),
@@ -49,52 +41,58 @@ impl Choice {
 /// The choices of a section in their order.
 pub fn choices(section: Section) -> &'static [Choice] {
     match section {
-        Section::Player => &[
+        Section::Abilities => &[
             Choice::Switch(Switch::PlayerGod),
             Choice::Switch(Switch::Jumps),
             Choice::Switch(Switch::Jetpack),
-            Choice::Switch(Switch::Teleport),
-            Choice::Switch(Switch::MapTeleport),
             Choice::Factor(Factor::PlayerSpeed),
         ],
-        Section::Mech => &[
+        Section::Places => &[
+            Choice::Switch(Switch::Teleport),
+            Choice::Switch(Switch::MapTeleport),
+        ],
+        Section::Supplies => &[
             Choice::Switch(Switch::MechGod),
+            Choice::Switch(Switch::ToolWear),
             Choice::Switch(Switch::Fuel),
             Choice::Switch(Switch::Thrusters),
-            Choice::Switch(Switch::Boost),
             Choice::Switch(Switch::Water),
-            Choice::Switch(Switch::ToolWear),
+            Choice::Action(Action::Repair),
+        ],
+        Section::Driving => &[
+            Choice::Switch(Switch::Boost),
             Choice::Switch(Switch::Stability),
             Choice::Switch(Switch::Towing),
             Choice::Factor(Factor::MechSpeed),
             Choice::Factor(Factor::FlightSpeed),
             Choice::Factor(Factor::Capacity),
-            Choice::Action(Action::Repair),
             Choice::Action(Action::Upright),
         ],
-        Section::Farm => &[
+        Section::Costs => &[
             Choice::Switch(Switch::FreeCosts),
             Choice::Switch(Switch::FreeSeeds),
             Choice::Switch(Switch::FreeDeliveries),
+        ],
+        Section::Crops => &[
             Choice::Factor(Factor::CropYield),
             Choice::Factor(Factor::ResourceYield),
             Choice::Action(Action::Water),
             Choice::Action(Action::Grow),
             Choice::Action(Action::Fertilize),
         ],
-        Section::World => &[
+        Section::Time => &[
             Choice::Switch(Switch::FreezeTime),
             Choice::Factor(Factor::DaySpeed),
             Choice::Factor(Factor::GameSpeed),
-            Choice::Action(Action::Weather),
         ],
-        Section::Activity | Section::Inventory => &[],
+        Section::Weather => &[Choice::Action(Action::Weather)],
+        Section::Items | Section::Events | Section::Settings => &[],
     }
 }
 
-/// Whether something in a section only works for the host.
-pub fn has_host_only(section: Section) -> bool {
-    choices(section).iter().any(|choice| choice.is_host_only())
+/// Whether something on a page only works for the host.
+pub fn has_host_only(page: Page) -> bool {
+    page.choices().any(Choice::is_host_only)
 }
 
 pub struct OptionsView {
@@ -268,7 +266,7 @@ impl Ui {
         }
     }
 
-    /// Greys out what only the host can change, and shows or hides the notice about it.
+    /// Greys out what only the host can change.
     fn lock_host_only(&self) {
         let (controls, is_host) = (&self.controls, !self.options.is_guest());
         for switch in Switch::ALL.into_iter().filter(|it| it.is_host_only()) {
@@ -288,25 +286,26 @@ impl Ui {
         for action in Action::ALL.into_iter().filter(|it| it.is_host_only()) {
             let index = action as usize;
             controls.actions[index].enable(is_host);
+            controls.action_labels[index].invalidate();
             if let Some(list) = controls.lists[index] {
                 list.0.enable(is_host);
             }
         }
         controls.money_label.invalidate();
-        for head in controls.heads {
-            head.invalidate();
-        }
-        self.arrange();
+        self.redraw_heads();
     }
 
     /// Whether a label belongs to something that is greyed out.
     pub fn is_locked_label(&self, label: Window) -> bool {
         let controls = &self.controls;
+        let factors = Factor::ALL.into_iter().filter(|it| it.is_host_only());
+        let actions = Action::ALL.into_iter().filter(|it| it.is_host_only());
         self.options.is_guest()
-            && (label == controls.money_label
-                || Factor::ALL.into_iter().any(|factor| {
-                    factor.is_host_only() && label == controls.factor_labels[factor as usize]
-                }))
+            && factors
+                .map(|factor| controls.factor_labels[factor as usize])
+                .chain(actions.map(|action| controls.action_labels[action as usize]))
+                .chain([controls.money_label])
+                .any(|locked| locked == label)
     }
 
     /// Shows the money. Only the host can change it.
@@ -317,12 +316,6 @@ impl Ui {
         controls
             .money_label
             .update_text(&tf("Money: {0}", &[&money]));
-        let note = if world.is_none() {
-            t("Load a save to change the money.")
-        } else {
-            ""
-        };
-        controls.world_note.update_text(note);
         let is_host = world.is_some_and(|world| world.is_host);
         for control in [controls.money, controls.set_money] {
             control.enable(is_host);
@@ -337,6 +330,7 @@ impl Ui {
         for switch in self.controls.switches {
             switch.invalidate();
         }
+        self.redraw_heads();
     }
 
     fn show_factor(&self, factor: Factor) {
@@ -347,6 +341,7 @@ impl Ui {
     fn change_options(&self, options: Options) {
         self.options.chosen.set(options);
         store(&self.settings, &options);
+        self.redraw_heads();
         self.apply_options();
     }
 
@@ -398,15 +393,14 @@ impl Ui {
         options.set_percent(factor, percent);
         if options != old {
             self.change_options(options);
-            let section = match factor {
-                Factor::PlayerSpeed => Section::Player,
-                Factor::MechSpeed | Factor::FlightSpeed | Factor::Capacity => Section::Mech,
-                Factor::CropYield | Factor::ResourceYield => Section::Farm,
-                Factor::DaySpeed | Factor::GameSpeed => Section::World,
-            };
+            let has_factor =
+                |choice: Choice| matches!(choice, Choice::Factor(other) if other == factor);
+            let page = Page::ALL
+                .into_iter()
+                .find(|page| page.choices().any(has_factor));
             self.status(&format!(
                 "{} – {} {}",
-                t(section.title()),
+                page.map_or("", |page| t(page.title())),
                 t(factor.title()),
                 factor_text(options.percent(factor))
             ));
@@ -472,10 +466,7 @@ mod tests {
 
     #[test]
     fn every_option_is_shown_once() {
-        let shown: Vec<Choice> = Section::ALL
-            .into_iter()
-            .flat_map(|section| choices(section).iter().copied())
-            .collect();
+        let shown: Vec<Choice> = Page::ALL.into_iter().flat_map(Page::choices).collect();
         for switch in Switch::ALL {
             let is_same = |choice: &&Choice| matches!(choice, Choice::Switch(s) if *s == switch);
             assert_eq!(shown.iter().filter(is_same).count(), 1);

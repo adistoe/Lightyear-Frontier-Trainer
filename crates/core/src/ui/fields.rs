@@ -14,6 +14,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::commands::choice_of;
 use super::controls::id;
+use super::layout::BUTTON;
 use super::theme::{self, Theme};
 use super::{Ui, with_ui};
 use crate::game::options::Factor;
@@ -29,7 +30,7 @@ pub const FIELD_PADDING: (i32, i32) = (9, 5);
 /// Makes a drop-down list as high as a button.
 pub fn set_combo_height(combo: Window, theme: &Theme) {
     const CLOSED: WPARAM = WPARAM::MAX;
-    let height = theme.scale(28);
+    let height = theme.scale(BUTTON);
     combo.send_number(CB_SETITEMHEIGHT, 0, theme.scale(24) as LPARAM);
     combo.send_number(CB_SETITEMHEIGHT, CLOSED, height as LPARAM);
     // The control adds its own frame.

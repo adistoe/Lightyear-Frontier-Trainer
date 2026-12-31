@@ -3,13 +3,14 @@
 use std::fs::File;
 use std::io::BufWriter;
 
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{CBN_SELCHANGE, EN_CHANGE, EN_KILLFOCUS};
 
 use super::Ui;
 use super::actions::Action;
 use super::controls::id;
 use super::dialog::Suggested;
-use super::sections::Section;
+use super::sections::Page;
 use crate::app::{dir, request_reload};
 use crate::game::diagnostics::diagnose;
 use crate::game::options::{Factor, Switch};
@@ -25,8 +26,8 @@ pub fn choice_of<T: Copy>(id: u16, first: u16, all: &[T]) -> Option<T> {
 impl Ui {
     /// `event` is the notification code of the control.
     pub fn on_command(&self, id: u16, event: u32) {
-        if let Some(section) = choice_of(id, id::SECTION, &Section::ALL) {
-            self.toggle_section(section);
+        if let Some(page) = choice_of(id, id::PAGE, &Page::ALL) {
+            self.on_page(page);
             return;
         }
         if let Some(switch) = choice_of(id, id::SWITCH, &Switch::ALL) {
@@ -73,11 +74,33 @@ impl Ui {
         }
     }
 
-    fn toggle_section(&self, section: Section) {
-        let is_open = !self.layout.is_open(section);
-        self.layout.open[section as usize].set(is_open);
-        self.settings.set_flag(&section.key(), is_open);
+    /// A click on a page opens it. With Shift or on the pin, it stays open next to others.
+    fn on_page(&self, page: Page) {
+        // SAFETY: Has no requirements.
+        let is_shift_down = unsafe { GetKeyState(VK_SHIFT.into()) < 0 };
+        if self.layout.on_pin.take() || is_shift_down {
+            self.toggle_pin(page);
+        } else {
+            self.open_page(page);
+        }
+    }
+
+    /// Shows the page instead of the last one. Pinned pages stay.
+    fn open_page(&self, page: Page) {
+        if self.layout.page.replace(page) != page {
+            self.settings.set("Page", page as usize);
+            self.arrange();
+            self.redraw_heads();
+        }
+        self.scroll_to_page(page);
+    }
+
+    fn toggle_pin(&self, page: Page) {
+        let is_pinned = !self.layout.is_pinned(page);
+        self.layout.pinned[page as usize].set(is_pinned);
+        self.settings.set_flag(&page.key(), is_pinned);
         self.arrange();
+        self.redraw_heads();
     }
 
     fn run_diagnostics(&self) {

@@ -6,7 +6,7 @@ use std::ptr::{null, null_mut};
 use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::HINSTANCE;
 use windows_sys::Win32::System::SystemServices::{
-    SS_ENDELLIPSIS, SS_NOPREFIX, SS_OWNERDRAW, SS_RIGHT,
+    SS_ENDELLIPSIS, SS_NOPREFIX, SS_NOTIFY, SS_OWNERDRAW,
 };
 use windows_sys::Win32::UI::Controls::{
     EM_SETLIMITTEXT, LVCFMT_CENTER, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_DOUBLEBUFFER,
@@ -26,17 +26,18 @@ use super::editing::{on_amount, on_inventory};
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::options::{Choice, choices};
 use super::rows::on_table_head;
-use super::sections::Section;
+use super::sections::{Page, Section};
 use super::theme::{self, Theme};
 use crate::game::options::{Factor, Switch};
 use crate::win::common_controls::{DarkLook, set_row_height, subclass, use_dark_look};
+use crate::win::tooltip::Tooltip;
 use crate::win::{Combo, List, Window};
 
 /// Enough for the most that the game allows
 const COUNT_DIGITS: usize = 6;
 pub const SHOW_ALL: &str = "Show all items";
-pub const SORT_HINT: &str = "Shift+click a title to sort by several columns";
-const INVENTORY_HINT: &str = "Click an amount to change it. To add an item, search for it.";
+const INVENTORY_HINT: &str = "Click an amount to change it. To add an item, search for it.\n\nShift+click a title to sort by several columns.";
+const MONEY_HINT: &str = "Load a save to change the money. Only the host can change it.";
 const MONEY_DIGITS: usize = 9;
 /// Such as "× 12.75"
 const FACTOR_LENGTH: usize = 8;
@@ -75,8 +76,8 @@ pub mod id {
     pub const FACTOR: u16 = 220;
     pub const MINUS: u16 = 230;
     pub const PLUS: u16 = 240;
-    /// The first of the title rows
-    pub const SECTION: u16 = 250;
+    /// The first of the pages in the sidebar
+    pub const PAGE: u16 = 250;
     /// The first of the buttons with actions, and of the lists next to them
     pub const ACTION: u16 = 260;
     pub const LIST: u16 = 270;
@@ -85,12 +86,14 @@ pub mod id {
 /// Controls that are treated alike.
 #[derive(Default)]
 pub struct Groups {
-    /// The controls of each section, hidden while it is folded
+    /// The controls of each section, hidden with its page
     pub sections: [Vec<Window>; Section::COUNT],
     /// Texts and buttons on the window background
     pub on_background: BTreeSet<Window>,
     /// Text fields, whose frames are drawn by the panel
     pub fields: BTreeSet<Window>,
+    /// The icons with the explanations they show
+    pub hints: Vec<(Window, Tooltip)>,
     /// Texts in gray
     pub muted: BTreeSet<Window>,
     /// Their texts follow the selected language
@@ -100,15 +103,21 @@ pub struct Groups {
 pub struct Controls {
     /// The gear, the title and the version
     pub logo: Window,
+    /// The pages in the sidebar
+    pub nav: [Window; Page::COUNT],
+    pub nav_tips: [Tooltip; Page::COUNT],
+    /// The titles of the pages
+    pub heads: [Window; Page::COUNT],
+    /// The titles above the cards
+    pub titles: [Option<Window>; Section::COUNT],
     pub language_label: Window,
     pub language: Combo,
+    pub reset_label: Window,
     pub reset: Window,
-    pub diagnostics: Window,
+    pub reload_label: Window,
     pub reload: Window,
-    /// Tells guests why something is greyed out
-    pub notice: Window,
-    /// The title rows of the sections
-    pub heads: [Window; Section::COUNT],
+    pub diagnostics_label: Window,
+    pub diagnostics: Window,
     /// By the numbers of the options
     pub switches: [Window; Switch::COUNT],
     pub factor_labels: [Window; Factor::COUNT],
@@ -116,19 +125,22 @@ pub struct Controls {
     pub minus: [Window; Factor::COUNT],
     pub plus: [Window; Factor::COUNT],
     /// By the numbers of the actions
+    pub action_labels: [Window; Action::COUNT],
     pub actions: [Window; Action::COUNT],
     pub lists: [Option<Combo>; Action::COUNT],
     /// The saved places
+    pub places_label: Window,
     pub places: Combo,
+    pub chosen_label: Window,
     pub teleport: Window,
     pub delete_place: Window,
+    pub save_label: Window,
     pub place_name: Window,
     pub save_place: Window,
     pub money_label: Window,
+    pub money_hint: Window,
     pub money: Window,
     pub set_money: Window,
-    /// Why the money cannot be changed
-    pub world_note: Window,
     pub inventory: List,
     /// Lies on the amount of a row while it is changed
     pub amount: Window,
@@ -139,7 +151,6 @@ pub struct Controls {
     pub search: Window,
     pub clear: Window,
     pub show_all: Window,
-    pub sort_hint: Window,
     /// What has happened, the latest first
     pub log: List,
     pub status: Window,
@@ -213,11 +224,25 @@ impl Builder<'_> {
         self.control(w!("STATIC"), text, style | SS_NOPREFIX, id::NONE)
     }
 
-    /// A gray text
-    fn hint(&mut self, text: &'static str, style: u32) -> Window {
-        let label = self.text("", style);
-        self.groups.muted.insert(label);
+    /// The name of a row.
+    fn label(&mut self, text: &'static str) -> Window {
+        let label = self.text("", SS_ENDELLIPSIS);
         self.translated(label, text)
+    }
+
+    /// A gray text on the window background
+    fn title(&mut self, text: &'static str) -> Window {
+        let title = self.label(text);
+        self.groups.muted.insert(title);
+        self.on_background(title)
+    }
+
+    /// An icon that shows an explanation when the mouse is on it.
+    fn hint(&mut self, text: &'static str) -> Window {
+        let hint = self.text("", SS_OWNERDRAW | SS_NOTIFY);
+        let tip = Tooltip::wrapped(hint, self.instance, self.theme.scale(360));
+        self.groups.hints.push((hint, tip));
+        self.translated(hint, text)
     }
 
     /// A button whose text is not translated.
@@ -300,7 +325,7 @@ impl Builder<'_> {
     }
 
     fn log(&mut self) -> List {
-        self.section = Some(Section::Activity);
+        self.section = Some(Section::Events);
         let tips = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
         let log = self.table(LVS_SINGLESEL | LVS_NOSORTHEADER, tips, id::LOG);
         for index in 0..2 {
@@ -312,44 +337,39 @@ impl Builder<'_> {
 }
 
 impl Controls {
-    pub fn create(content: Window, bar: Window, instance: HINSTANCE, theme: &Theme) -> Self {
+    pub fn create(
+        side: Window,
+        content: Window,
+        bar: Window,
+        instance: HINSTANCE,
+        theme: &Theme,
+    ) -> Self {
         let mut b = Builder {
-            parent: content,
+            parent: side,
             instance,
             theme,
             section: None,
             groups: Groups::default(),
         };
         let logo = b.text(super::TITLE, SS_OWNERDRAW);
-        b.on_background(logo);
-        let language_label = b.hint("Language:", SS_RIGHT);
-        b.on_background(language_label);
-        let language = b.combo(id::LANGUAGE);
-        b.on_background(language.0);
-        let [reset, diagnostics, reload] = [
-            ("Reset all", id::RESET),
-            ("Diagnostics", id::DIAGNOSTICS),
-            ("Reload", id::RELOAD),
-        ]
-        .map(|(text, id)| {
-            let button = b.button(text, id);
-            b.on_background(button)
+        let nav = Page::ALL.map(|page| b.button(page.title(), id::PAGE + page as u16));
+        let nav_tips = nav.map(|button| Tooltip::new(button, instance));
+        b.parent = content;
+        let heads = Page::ALL.map(|page| {
+            let head = b.text("", SS_OWNERDRAW);
+            b.translated(head, page.title())
         });
-        let notice = b.text("", SS_ENDELLIPSIS);
-        b.translated(
-            notice,
-            "You are not the host of this game. The greyed out options only work for the host.",
-        );
-        let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
+        let mut titles = [None; Section::COUNT];
         let none = Window(null_mut());
         let mut switches = [none; Switch::COUNT];
         let mut factor_labels = [none; Factor::COUNT];
         let mut factors = [none; Factor::COUNT];
         let (mut minus, mut plus) = (factors, factors);
-        let mut actions = [none; Action::COUNT];
+        let (mut action_labels, mut actions) = ([none; Action::COUNT], [none; Action::COUNT]);
         let mut lists = [None; Action::COUNT];
         let mut create_choices = |b: &mut Builder, section| {
             b.section = Some(section);
+            titles[section as usize] = section.title().map(|title| b.title(title));
             for choice in choices(section) {
                 match *choice {
                     Choice::Switch(switch) => {
@@ -359,14 +379,15 @@ impl Controls {
                     Choice::Action(action) => {
                         let index = action as usize;
                         let number = index as u16;
+                        action_labels[index] = b.label(action.title());
                         if action.has_list() {
                             lists[index] = Some(b.combo(id::LIST + number));
                         }
-                        actions[index] = b.button(action.title(), id::ACTION + number);
+                        actions[index] = b.button(action.button(), id::ACTION + number);
                     }
                     Choice::Factor(factor) => {
                         let index = factor as usize;
-                        factor_labels[index] = b.hint(factor.title(), SS_ENDELLIPSIS);
+                        factor_labels[index] = b.label(factor.title());
                         let number = index as u16;
                         minus[index] = b.step_button("−", id::MINUS + number);
                         let center = ES_CENTER as u32;
@@ -376,60 +397,91 @@ impl Controls {
                 }
             }
         };
-        create_choices(&mut b, Section::Player);
+        create_choices(&mut b, Section::Abilities);
+        create_choices(&mut b, Section::Places);
+        let places_label = b.label("Place");
         let places = b.combo(id::PLACES);
-        let teleport = b.button("Teleport", id::TELEPORT);
+        let chosen_label = b.label("Chosen place");
         let delete_place = b.button("Delete", id::DELETE_PLACE);
+        let teleport = b.button("Teleport", id::TELEPORT);
+        let save_label = b.label("Save this place");
         let place_name = b.field("", 0, PLACE_LENGTH, id::PLACE_NAME);
-        let save_place = b.button("Save this place", id::SAVE_PLACE);
-        create_choices(&mut b, Section::Mech);
-        create_choices(&mut b, Section::Farm);
-        create_choices(&mut b, Section::World);
+        let save_place = b.button("Save", id::SAVE_PLACE);
+        for section in [
+            Section::Supplies,
+            Section::Driving,
+            Section::Costs,
+            Section::Crops,
+            Section::Time,
+            Section::Weather,
+        ] {
+            create_choices(&mut b, section);
+        }
         let number = ES_NUMBER as u32;
         let money_label = b.text("", SS_ENDELLIPSIS);
+        let money_hint = b.hint(MONEY_HINT);
         let money = b.field("", number, MONEY_DIGITS, id::MONEY);
         let set_money = b.button("Set money", id::SET_MONEY);
-        let world_note = b.text("", SS_ENDELLIPSIS);
-        b.groups.muted.extend([money_label, world_note]);
-        b.section = Some(Section::Inventory);
+        b.section = Some(Section::Items);
         let search = b.field("", 0, 50, id::SEARCH);
         let clear = b.plain_button("×", id::CLEAR);
         clear.enable(false);
         let show_all = b.button(SHOW_ALL, id::SHOW_ALL);
-        let sort_hint = b.hint(SORT_HINT, SS_RIGHT);
         let inventory = b.inventory();
         let amount = b.amount_field();
-        let inventory_hint = b.hint(INVENTORY_HINT, SS_ENDELLIPSIS);
-        let weight = b.text("", SS_RIGHT | SS_ENDELLIPSIS);
+        let inventory_hint = b.hint(INVENTORY_HINT);
+        let weight = b.text("", SS_ENDELLIPSIS);
         b.groups.muted.insert(weight);
+        for control in [inventory_hint, weight] {
+            b.on_background(control);
+        }
         let log = b.log();
+        b.section = Some(Section::Settings);
+        let language_label = b.label("Language:");
+        let language = b.combo(id::LANGUAGE);
+        let reset_label = b.label("Switch off all options");
+        let reset = b.button("Reset all", id::RESET);
+        let reload_label = b.label("Restart the trainer");
+        let reload = b.button("Reload", id::RELOAD);
+        let diagnostics_label = b.label("Write a file for problem reports");
+        let diagnostics = b.button("Diagnostics", id::DIAGNOSTICS);
+        b.section = None;
         b.parent = bar;
         let status = b.text("", SS_ENDELLIPSIS);
         Self {
             logo,
+            nav,
+            nav_tips,
+            heads,
+            titles,
             language_label,
             language,
+            reset_label,
             reset,
-            diagnostics,
+            reload_label,
             reload,
-            notice,
-            heads,
+            diagnostics_label,
+            diagnostics,
             switches,
             factor_labels,
             factors,
             minus,
             plus,
+            action_labels,
             actions,
             lists,
+            places_label,
             places,
+            chosen_label,
             teleport,
             delete_place,
+            save_label,
             place_name,
             save_place,
             money_label,
+            money_hint,
             money,
             set_money,
-            world_note,
             inventory,
             amount,
             inventory_hint,
@@ -437,7 +489,6 @@ impl Controls {
             search,
             clear,
             show_all,
-            sort_hint,
             log,
             status,
             groups: b.groups,

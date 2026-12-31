@@ -10,12 +10,21 @@ teleport to or free building.
 No files in the game folder are changed, and the trainer can be updated while the game is running. This
 is a fan project and has no connection to the developer or publisher of the game.
 
-![The trainer window with the options, the inventory and the list of events](docs/screenshot.png)
+![The trainer window with the sidebar and the pages for the player, the mech and the inventory](docs/screenshot.png)
 
 ## Use
 
 1. Put `LFTrainer.exe`, `LFTrainerCore.dll` and `LFTrainerLoader.dll` into the same folder.
 2. Start `LFTrainer.exe`, before or after the game. It connects by itself as soon as the game is running.
+
+The sidebar leads to one page per topic:
+
+- Click a page to open it. Shift+click it, or click its pin, to keep it open next to others. The trainer
+  remembers your pins.
+- A yellow dot marks pages with options that are in use.
+- Point at an ⓘ icon to read an explanation.
+
+The pages, and what else is good to know:
 
 - **Player** has the options for you on foot:
   - God mode: you take no damage.
@@ -56,8 +65,8 @@ is a fan project and has no connection to the developer or publisher of the game
   - Choose the weather. It lasts for about one day of the game. The names are those that the game uses
     internally.
   - Set the money.
-- When you play together, only the host can use the god modes, protect the tools and change the farm and the world. For guests they are
-  greyed out; everything else also works as a guest.
+- When you play together, only the host can use the god modes, protect the tools and change the farm and the
+  world. For guests they are greyed out; everything else also works as a guest.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you
@@ -72,16 +81,18 @@ is a fan project and has no connection to the developer or publisher of the game
   - Water and large items such as logs are not in the list, because the game does not keep them in the
     inventory.
   - When you play together, only your own inventory changes. If you are a guest, the host has to accept it.
-- **Reload** loads a new version of `LFTrainerCore.dll` without restarting the game. Starting
-  `LFTrainer.exe` again does the same. A new `LFTrainerLoader.dll` needs a restart of the game.
-- **Diagnostics** writes `LFTrainer-Diagnostics.txt` next to the EXE and changes nothing in the game. Add it and
-  `LFTrainer.log` to your issue if something does not work. It contains:
-  - The version of the game and the engine, and whether the trainer found everything it needs.
-  - Your options, with the values of the game that they replace.
-  - Your inventory, and the state of your player, mech and world. Texts such as the name of the save are left
-    out, only their length is included.
-  - The properties and functions of the game classes behind them, which helps after an update of the game.
-- **Reset all** switches off all options after a confirmation.
+- **Activity** lists what the trainer has done.
+- **Settings** has the language and what concerns the trainer itself:
+  - **Reload** loads a new version of `LFTrainerCore.dll` without restarting the game. Starting
+    `LFTrainer.exe` again does the same. A new `LFTrainerLoader.dll` needs a restart of the game.
+  - **Diagnostics** writes `LFTrainer-Diagnostics.txt` next to the EXE and changes nothing in the game. Add it and
+    `LFTrainer.log` to your issue if something does not work. It contains:
+    - The version of the game and the engine, and whether the trainer found everything it needs.
+    - Your options, with the values of the game that they replace.
+    - Your inventory, and the state of your player, mech and world. Texts such as the name of the save are left
+      out, only their length is included.
+    - The properties and functions of the game classes behind them, which helps after an update of the game.
+  - **Reset all** switches off all options after a confirmation.
 - When the game is closed, the trainer waits for the next start. Closing the window ends the trainer.
 - The settings are in `%APPDATA%\Lightyear Frontier Trainer`, the log `LFTrainer.log` is next to the EXE.
 
@@ -98,8 +109,10 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window without the game for the screenshot:
 
 ```powershell
-cargo run --example demo -- <existing folder> 1024 1240 en
+$env:PAGE = 1; $env:PINNED = "04"; cargo run --example demo -- <existing folder> 1200 1000 en
 ```
+
+`PAGE` is the open page and `PINNED` the pinned ones, by their numbers from the top, starting with 0.
 
 ### Tests and static analysis
 
@@ -133,7 +146,7 @@ cargo test -p trainer-core --lib running_game -- --ignored --nocapture
 | Module of the core | |
 |---|---|
 | `game` | Everything that reads or changes the game |
-| `ui` | The window: controls, layout, drawing and the sections |
+| `ui` | The window: controls, layout, drawing and the pages |
 | `lang` | Translations |
 | `win` | Wrappers for windows, controls and drawing |
 

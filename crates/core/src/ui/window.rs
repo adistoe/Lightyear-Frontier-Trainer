@@ -47,7 +47,7 @@ use super::controls::Controls;
 use super::inventory::InventoryView;
 use super::layout::Layout;
 use super::options::OptionsView;
-use super::sections::Section;
+use super::sections::Page;
 use super::state::State;
 use super::theme::Theme;
 use super::{Setup, TITLE, UI, Ui, dialog, panel, timer, with_ui};
@@ -317,14 +317,16 @@ impl Ui {
             )
         });
         use_dark_title_bar(main);
+        let side = create_panel(main, 0, instance);
         let content = create_panel(main, WS_VSCROLL, instance);
         use_dark_look(content, DarkLook::Explorer);
         let bar = create_panel(main, 0, instance);
-        let controls = Controls::create(content, bar, instance, &theme);
+        let controls = Controls::create(side, content, bar, instance, &theme);
         Self {
             instance,
             setup,
             main,
+            side,
             content,
             bar,
             controls,
@@ -427,6 +429,10 @@ impl Ui {
             self.draw_entry(item);
         } else if control == self.controls.logo {
             self.draw_logo(canvas, item.rcItem);
+        } else if let Some(page) = self.page_of_head(control) {
+            self.draw_page_title(canvas, item.rcItem, page);
+        } else if self.is_hint(control) {
+            self.draw_hint(canvas, item.rcItem, control);
         } else {
             self.draw_button(item);
         }
@@ -445,10 +451,10 @@ impl Ui {
             timer::POLL if !self.is_new.get() => {
                 self.check_connection();
                 self.apply_options();
-                if self.layout.is_open(Section::Inventory) && !self.main.is_minimized() {
+                if self.layout.is_visible(Page::Inventory) && !self.main.is_minimized() {
                     self.refresh_inventory();
                 }
-                if self.layout.is_open(Section::Player) && !self.main.is_minimized() {
+                if self.layout.is_visible(Page::Player) && !self.main.is_minimized() {
                     self.refresh_marks();
                 }
             }

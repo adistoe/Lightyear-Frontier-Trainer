@@ -1,4 +1,4 @@
-//! The two panels of the window.
+//! The three panels of the window.
 
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{HDC, SetBkColor};

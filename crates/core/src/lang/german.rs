@@ -26,6 +26,26 @@ pub const TEXTS: &[(&str, &str)] = &[
     ),
     ("Yes", "Ja"),
     ("No", "Nein"),
+    // Pages
+    ("Settings", "Einstellungen"),
+    ("{0} active", "{0} aktiv"),
+    (
+        "Keep this page open (Shift+click)",
+        "Diese Seite offen halten (Umschalt+Klick)",
+    ),
+    ("Switch off all options", "Alle Optionen ausschalten"),
+    ("Restart the trainer", "Trainer neu starten"),
+    (
+        "Write a file for problem reports",
+        "Datei für Fehlerberichte schreiben",
+    ),
+    ("Abilities", "Fähigkeiten"),
+    ("Teleports", "Teleports"),
+    ("Protection and supplies", "Schutz und Vorräte"),
+    ("Movement and weight", "Bewegung und Gewicht"),
+    ("Costs", "Kosten"),
+    ("Crops and resources", "Pflanzen und Rohstoffe"),
+    ("Weather and money", "Wetter und Geld"),
     // Connection
     (
         "Waiting for Lightyear Frontier …",
@@ -79,12 +99,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Money: {0}", "Geld: {0}"),
     ("Set money", "Geld setzen"),
     (
-        "Load a save to change the money.",
-        "Lade einen Spielstand, um das Geld zu ändern.",
-    ),
-    (
-        "You are not the host of this game. The greyed out options only work for the host.",
-        "Du bist nicht der Host dieses Spiels. Die ausgegrauten Optionen funktionieren nur für den Host.",
+        "Load a save to change the money. Only the host can change it.",
+        "Lade einen Spielstand, um das Geld zu ändern. Nur der Host kann es ändern.",
     ),
     (
         "Greyed out: only for the host",
@@ -118,6 +134,12 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Harvest from crops:", "Ernteertrag:"),
     ("Yield of resources:", "Rohstoffertrag:"),
     // Actions
+    ("Repair", "Reparieren"),
+    ("Set upright", "Aufrichten"),
+    ("Water", "Giessen"),
+    ("Grow", "Wachsen"),
+    ("Fertilize", "Düngen"),
+    ("Weather", "Wetter"),
     ("Set the mech upright", "Mech aufrichten"),
     (
         "The mech stands upright again.",
@@ -169,6 +191,9 @@ pub const TEXTS: &[(&str, &str)] = &[
         "An diesem Ort gibt es keinen Boden. Du wirst zurückgebracht.",
     ),
     ("Teleport", "Teleportieren"),
+    ("Place", "Ort"),
+    ("Chosen place", "Gewählter Ort"),
+    ("Save", "Speichern"),
     ("Delete", "Löschen"),
     ("Name of the place", "Name des Orts"),
     ("Save this place", "Diesen Ort speichern"),
@@ -220,12 +245,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Search item", "Gegenstand suchen"),
     ("Show all items", "Alle Gegenstände zeigen"),
     (
-        "Click an amount to change it. To add an item, search for it.",
-        "Klick auf eine Menge ändert sie. Neues findest du mit der Suche.",
-    ),
-    (
-        "Shift+click a title to sort by several columns",
-        "Umschalt+Klick auf Titel: nach mehreren Spalten sortieren",
+        "Click an amount to change it. To add an item, search for it.\n\nShift+click a title to sort by several columns.",
+        "Klick auf eine Menge ändert sie. Neues findest du mit der Suche.\n\nUmschalt+Klick auf Titel sortiert nach mehreren Spalten.",
     ),
     ("Enter an amount.", "Gib eine Menge ein."),
     ("Delete item", "Gegenstand löschen"),

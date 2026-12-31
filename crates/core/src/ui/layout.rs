@@ -1,10 +1,10 @@
 //! Places the controls.
 //!
-//! The window has two panels: the content, which scrolls if the window is too small, and the status
-//! bar at the bottom. Controls get their places in `Arrangement`; nothing is placed when they are
-//! created.
+//! The window has three panels: the sidebar, the content, which scrolls if the window is too small,
+//! and the status bar at the bottom. Controls get their places in `Arrangement`; nothing is placed
+//! when they are created.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::RECT;
@@ -17,21 +17,27 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::Ui;
-use super::controls::{SHOW_ALL, SORT_HINT};
+use super::drawing::SWITCH;
 use super::fields::FIELD_PADDING;
 use super::options::{Choice, choices};
-use super::sections::Section;
+use super::sections::{Page, Section};
 use super::state::State;
-use crate::lang::t;
 use crate::settings::Settings;
-use crate::win::Window;
-use crate::win::gdi::draw_at_once;
+use crate::win::gdi::{Object, WindowCanvas, draw_at_once};
+use crate::win::{Combo, Window};
 
 pub struct Layout {
-    /// The unfolded sections
-    pub open: [Cell<bool>; Section::COUNT],
+    /// The page that was clicked last. It gives way to the next one unless it is pinned.
+    pub page: Cell<Page>,
+    pub pinned: [Cell<bool>; Page::COUNT],
+    /// The mouse button was released on the pin of a page
+    pub on_pin: Cell<bool>,
     /// The frames of the sections
     pub cards: State<Vec<RECT>>,
+    /// Between the rows of the cards
+    pub lines: State<Vec<RECT>>,
+    /// The visible pages with their places in the whole content
+    tops: State<Vec<(Page, i32)>>,
     scroll: Cell<i32>,
     content_height: Cell<i32>,
     is_arranging: Cell<bool>,
@@ -40,40 +46,76 @@ pub struct Layout {
 impl Layout {
     pub fn load(settings: &Settings) -> Self {
         Self {
-            open: Section::ALL
-                .map(|section| Cell::new(settings.flag(&section.key(), section.starts_open()))),
+            page: Cell::new(Page::ALL[settings.index("Page", 0, Page::COUNT)]),
+            pinned: Page::ALL.map(|page| Cell::new(settings.flag(&page.key(), false))),
+            on_pin: Cell::new(false),
             cards: State::default(),
+            lines: State::default(),
+            tops: State::default(),
             scroll: Cell::new(0),
             content_height: Cell::new(0),
             is_arranging: Cell::new(false),
         }
     }
 
-    pub fn is_open(&self, section: Section) -> bool {
-        self.open[section as usize].get()
+    pub fn is_pinned(&self, page: Page) -> bool {
+        self.pinned[page as usize].get()
+    }
+
+    pub fn is_visible(&self, page: Page) -> bool {
+        self.page.get() == page || self.is_pinned(page)
+    }
+
+    fn visible_pages(&self) -> Vec<Page> {
+        let pages = Page::ALL.into_iter();
+        pages.filter(|&page| self.is_visible(page)).collect()
     }
 }
 
-const MANY_CONTROLS: i32 = 110;
+const MANY_CONTROLS: i32 = 130;
 
 // Sizes in pixels at 100 %
-/// Around the cards
-const MARGIN: i32 = 10;
+const SIDEBAR: i32 = 184;
+/// Around the content
+const MARGIN: i32 = 14;
 /// Between two cards
-const CARD_GAP: i32 = 8;
-/// From the frame of a card to its content
-const PADDING: i32 = 8;
-/// The height of the title row of a card
-pub const HEAD: i32 = 32;
+const GAP: i32 = 12;
+/// Between the edge of a card and its content
+const INSET: i32 = 14;
 /// The height of a button
-const ROW: i32 = 28;
+pub const BUTTON: i32 = 26;
 const TEXT: i32 = 18;
+/// The height of a row in a card
+const ROW: i32 = 36;
 /// The height of a drop-down list with its open part
 const OPEN_LIST: i32 = 300;
-/// The height of the table with the inventory
-const INVENTORY: i32 = 288;
-/// The least height of the table with the events
-const LOG: i32 = 120;
+/// The least width of the content
+const LEAST_WIDTH: i32 = 440;
+/// The least width for two columns
+const TWO_COLUMNS: i32 = 780;
+/// The least heights of the tables
+const INVENTORY: i32 = 240;
+const EVENTS: i32 = 180;
+
+/// A column of the content.
+#[derive(Clone, Copy)]
+struct Area {
+    x: i32,
+    width: i32,
+}
+
+impl Area {
+    fn right(self) -> i32 {
+        self.x + self.width
+    }
+
+    fn shrink(self, by: i32) -> Self {
+        Self {
+            x: self.x + by,
+            width: self.width - 2 * by,
+        }
+    }
+}
 
 /// Places everything for one width of the content, or only measures it. The functions for the parts
 /// get the top of their part and return the bottom.
@@ -83,14 +125,149 @@ struct Arrangement<'a> {
     moves: Option<Cell<HDWP>>,
     /// The width of the panel
     panel: i32,
+    /// The height that is left for the table of the page
+    extra: i32,
+    screen: WindowCanvas,
+    cards: RefCell<Vec<RECT>>,
+    lines: RefCell<Vec<RECT>>,
+    tops: RefCell<Vec<(Page, i32)>>,
+}
+
+/// The rows of a card: a name at the left and its control at the right.
+struct Rows<'a, 'b> {
+    on: &'a Arrangement<'b>,
+    area: Area,
+    top: i32,
+    count: i32,
+}
+
+impl Rows<'_, '_> {
+    /// Returns the top of the next row.
+    fn next(&mut self) -> i32 {
+        let on = self.on;
+        let y = self.bottom();
+        if self.count > 0 {
+            on.lines.borrow_mut().push(RECT {
+                left: self.area.x,
+                top: y,
+                right: self.area.right(),
+                bottom: y + 1,
+            });
+        }
+        self.count += 1;
+        y
+    }
+
+    fn bottom(&self) -> i32 {
+        self.top + self.count * self.on.s(ROW)
+    }
+
+    /// The width of a list or a number field.
+    fn control(&self) -> i32 {
+        (self.area.width * 48 / 100).clamp(self.on.s(170), self.on.s(300))
+    }
+
+    /// The name of a row that ends before `end`.
+    fn name(&self, label: Window, y: i32, end: i32) {
+        let (on, x) = (self.on, self.area.x);
+        on.put(label, x, y + on.s(9), end - on.s(8) - x, on.s(TEXT));
+    }
+
+    fn switch(&mut self, switch: Window) {
+        let y = self.next();
+        let (on, area) = (self.on, self.area);
+        on.put(switch, area.x, y + on.s(4), area.width, on.s(ROW - 8));
+    }
+
+    fn combo(&mut self, label: Window, combo: Combo) {
+        let y = self.next();
+        let (on, width) = (self.on, self.control());
+        let x = self.area.right() - width;
+        self.name(label, y, x);
+        on.put(combo.0, x, y + on.s(5), width, on.s(OPEN_LIST));
+    }
+
+    /// Buttons side by side at the right end of the row. Returns their left end.
+    fn buttons(&self, y: i32, buttons: &[Window]) -> i32 {
+        let on = self.on;
+        let mut x = self.area.right();
+        for &button in buttons.iter().rev() {
+            let text = on.text_width(button, &on.ui.theme.bold);
+            let width = on.s(90).max(text + on.s(20));
+            x -= width;
+            on.button(button, x, y + on.s(5), width);
+            x -= on.s(4);
+        }
+        x
+    }
+
+    fn named_buttons(&mut self, label: Window, buttons: &[Window]) {
+        let y = self.next();
+        let left = self.buttons(y, buttons);
+        self.name(label, y, left);
+    }
+
+    /// A list with the button that uses it.
+    fn combo_button(&mut self, label: Window, combo: Combo, button: Window) {
+        let y = self.next();
+        let (on, right) = (self.on, self.buttons(y, &[button]));
+        let width = on.s(130);
+        self.name(label, y, right - width);
+        on.put(combo.0, right - width, y + on.s(5), width, on.s(OPEN_LIST));
+    }
+
+    /// A text field with the button that uses it.
+    fn field_button(&mut self, label: Window, hint: Option<Window>, field: Window, button: Window) {
+        let y = self.next();
+        let (on, right) = (self.on, self.buttons(y, &[button]));
+        let width = on.s(130);
+        let mut end = right - width;
+        if let Some(hint) = hint {
+            end -= on.s(TEXT + 8);
+            on.icon(hint, end, y + on.s(9));
+        }
+        self.name(label, y, end);
+        on.field(field, right - width, y + on.s(5), width);
+    }
+
+    fn choice(&mut self, choice: Choice) {
+        let (on, controls) = (self.on, &self.on.ui.controls);
+        match choice {
+            Choice::Switch(switch) => self.switch(controls.switches[switch as usize]),
+            Choice::Action(action) => {
+                let index = action as usize;
+                let (label, button) = (controls.action_labels[index], controls.actions[index]);
+                match controls.lists[index] {
+                    Some(list) => self.combo_button(label, list, button),
+                    None => self.named_buttons(label, &[button]),
+                }
+            }
+            Choice::Factor(factor) => {
+                let index = factor as usize;
+                let y = self.next();
+                let (width, step, gap) = (self.control(), on.s(BUTTON), on.s(4));
+                let (x, top) = (self.area.right() - width, y + on.s(5));
+                self.name(controls.factor_labels[index], y, x);
+                on.button(controls.minus[index], x, top, step);
+                let field = width - 2 * (step + gap);
+                on.field(controls.factors[index], x + step + gap, top, field);
+                on.button(controls.plus[index], x + width - step, top, step);
+            }
+        }
+    }
 }
 
 impl<'a> Arrangement<'a> {
-    fn new(ui: &'a Ui, panel: i32, moves: Option<HDWP>) -> Self {
+    fn new(ui: &'a Ui, panel: i32, extra: i32, moves: Option<HDWP>) -> Self {
         Self {
             ui,
             moves: moves.map(Cell::new),
             panel,
+            extra,
+            screen: WindowCanvas::new(ui.content),
+            cards: RefCell::default(),
+            lines: RefCell::default(),
+            tops: RefCell::default(),
         }
     }
 
@@ -131,288 +308,253 @@ impl<'a> Arrangement<'a> {
         );
     }
 
-    /// The left edge and the width of the content of a card.
-    fn inside(&self) -> (i32, i32) {
-        let left = self.s(MARGIN + PADDING);
-        (left, self.panel - 2 * left)
+    fn button(&self, window: Window, x: i32, y: i32, width: i32) {
+        self.put(window, x, y, width, self.s(BUTTON));
     }
 
-    fn card(&self, top: i32, bottom: i32) -> RECT {
-        let margin = self.s(MARGIN);
-        RECT {
-            left: margin,
+    /// The icon that shows an explanation.
+    fn icon(&self, window: Window, x: i32, y: i32) {
+        self.put(window, x, y, self.s(TEXT), self.s(TEXT));
+    }
+
+    fn text_width(&self, window: Window, font: &Object) -> i32 {
+        let _font = self.screen.canvas.select(font);
+        self.screen.canvas.text_size(&window.text()).cx + self.s(2)
+    }
+
+    /// Places a text field inside its frame.
+    fn field(&self, field: Window, x: i32, y: i32, width: i32) {
+        let (across, down) = (self.s(FIELD_PADDING.0), self.s(FIELD_PADDING.1));
+        let height = self.s(BUTTON) - 2 * down;
+        self.put(field, x + across, y + down, width - 2 * across, height);
+    }
+
+    fn card(&self, area: Area, top: i32, bottom: i32) {
+        self.cards.borrow_mut().push(RECT {
+            left: area.x,
             top,
-            right: self.panel - margin,
+            right: area.right(),
             bottom,
+        });
+    }
+
+    /// Places parts below each other, each in the column that ends first.
+    fn flow<T>(
+        &self,
+        parts: &[T],
+        area: Area,
+        y: i32,
+        columns: i32,
+        place: impl Fn(&T, Area, i32) -> i32,
+    ) -> i32 {
+        let gap = self.s(GAP);
+        let width = (area.width - (columns - 1) * gap) / columns;
+        let mut bottoms = vec![y; columns as usize];
+        for part in parts {
+            let column = (0..bottoms.len())
+                .min_by_key(|&column| bottoms[column])
+                .unwrap_or(0);
+            let x = area.x + column as i32 * (width + gap);
+            bottoms[column] = place(part, Area { x, width }, bottoms[column]);
         }
+        bottoms.into_iter().max().unwrap_or(y)
     }
 
     /// Everything from top to bottom. Returns the height.
-    fn arrange(&self, log_height: i32) -> i32 {
+    fn arrange(&self) -> i32 {
+        let layout = &self.ui.layout;
         let top = if self.moves.is_some() {
-            -self.ui.layout.scroll.get()
+            -layout.scroll.get()
         } else {
             0
         };
-        let mut cards = Vec::new();
-        let y = self.title_bar(top);
-        let mut y = self.notice(y, &mut cards);
-        for section in Section::SHOWN {
-            y = self.section(y, section, log_height, &mut cards);
+        let controls = &self.ui.controls;
+        for page in Page::ALL {
+            if !layout.is_visible(page) {
+                self.hide(controls.heads[page as usize]);
+                for &section in page.sections() {
+                    let hidden = &controls.groups.sections[section as usize];
+                    hidden.iter().for_each(|&control| self.hide(control));
+                }
+            }
+        }
+        let margin = self.s(MARGIN);
+        let area = Area {
+            x: margin,
+            width: (self.panel - 2 * margin).max(self.s(LEAST_WIDTH)),
+        };
+        let columns = if area.width >= self.s(TWO_COLUMNS) {
+            2
+        } else {
+            1
+        };
+        let mut y = top + self.s(8);
+        // Pages without a wide table share the width.
+        let pages = layout.visible_pages();
+        for group in pages.chunk_by(|a, b| !a.is_wide() && !b.is_wide()) {
+            y = if group.len() > 1 && columns > 1 {
+                self.flow(group, area, y, columns, |&page, area, y| {
+                    self.page(page, area, y, 1, top)
+                })
+            } else {
+                group
+                    .iter()
+                    .fold(y, |y, &page| self.page(page, area, y, columns, top))
+            };
         }
         if self.moves.is_some() {
-            self.ui.layout.cards.set(cards);
+            layout.cards.set(self.cards.take());
+            layout.lines.set(self.lines.take());
+            layout.tops.set(self.tops.take());
         }
         y - top
     }
 
-    fn title_bar(&self, top: i32) -> i32 {
+    fn page(&self, page: Page, area: Area, y: i32, columns: i32, start: i32) -> i32 {
+        self.tops.borrow_mut().push((page, y - start));
         let controls = &self.ui.controls;
-        let (y, row) = (top + self.s(10), self.s(ROW));
-        let logo = self.ui.logo_width();
-        self.put(controls.logo, self.s(MARGIN), y, logo, row);
-        let gap = self.s(8);
-        let buttons = [
-            (controls.reset, 150),
-            (controls.diagnostics, 110),
-            (controls.reload, 100),
-        ];
-        let (language, label) = (self.s(130), self.s(70));
-        let width = buttons
-            .iter()
-            .fold(language, |sum, &(_, width)| sum + gap + self.s(width));
-        let right = self.panel - self.s(MARGIN);
-        let room = right - width - self.s(MARGIN) - logo;
-        // In a narrow window, the buttons get a row of their own.
-        let y = if room < gap { y + row + gap } else { y };
-        let mut x = right - width;
-        if room < gap || room >= label + 2 * gap {
-            let (left, top) = (x - gap - label, y + self.s(6));
-            self.put(controls.language_label, left, top, label, self.s(TEXT));
-        } else {
-            self.hide(controls.language_label);
+        let head = controls.heads[page as usize];
+        let (top, height) = (y + self.s(4), self.s(28));
+        let y = y + self.s(38);
+        if page == Page::Inventory {
+            let title = self.text_width(head, &self.ui.theme.title);
+            self.put(head, area.x, top, title, height);
+            let (x, line) = (area.x + title + self.s(8), top + self.s(6));
+            self.icon(controls.inventory_hint, x, line);
+            let x = x + self.s(TEXT + 12);
+            self.put(controls.weight, x, line, area.right() - x, self.s(TEXT));
+            return self.inventory(area, y);
         }
-        // The height includes the open list.
-        self.put(controls.language.0, x, y, language, self.s(OPEN_LIST));
-        x += language;
-        for (button, width) in buttons {
-            self.put(button, x + gap, y, self.s(width), row);
-            x += gap + self.s(width);
+        self.put(head, area.x, top, area.width, height);
+        if page == Page::Activity {
+            return self.events(area, y);
         }
-        y + row + self.s(10)
+        self.flow(page.sections(), area, y, columns, |&section, area, y| {
+            self.section(section, area, y)
+        })
     }
 
-    /// Tells guests why something is greyed out.
-    fn notice(&self, y: i32, cards: &mut Vec<RECT>) -> i32 {
-        let notice = self.ui.controls.notice;
-        if !self.ui.options.is_guest() {
-            self.hide(notice);
-            return y;
-        }
-        let bottom = y + self.s(TEXT + 2 * PADDING);
-        let (left, width) = self.inside();
-        self.put(notice, left, y + self.s(PADDING), width, self.s(TEXT));
-        cards.push(self.card(y, bottom));
-        bottom + self.s(CARD_GAP)
-    }
-
-    fn section(&self, y: i32, section: Section, log_height: i32, cards: &mut Vec<RECT>) -> i32 {
-        let mut bottom = y + self.s(HEAD + 4);
-        if self.ui.layout.is_open(section) {
-            let top = y + self.s(HEAD + PADDING);
-            let end = match section {
-                Section::Player => self.player(top),
-                Section::Mech | Section::Farm => self.choices(top, section),
-                Section::World => self.world(top),
-                Section::Inventory => self.inventory(top),
-                Section::Activity => self.activity(top, log_height),
-            };
-            bottom = end + self.s(PADDING);
-        } else {
-            for &control in &self.ui.controls.groups.sections[section as usize] {
-                self.hide(control);
-            }
-        }
-        let card = self.card(y, bottom);
-        let head = self.ui.head_of(card);
-        self.put(
-            self.ui.controls.heads[section as usize],
-            head.left,
-            head.top,
-            head.right - head.left,
-            head.bottom - head.top,
-        );
-        cards.push(card);
-        bottom + self.s(CARD_GAP)
-    }
-
-    /// Places a text field inside its frame.
-    fn put_field(&self, field: Window, x: i32, y: i32, width: i32) {
-        let (across, down) = (self.s(FIELD_PADDING.0), self.s(FIELD_PADDING.1));
-        let height = self.s(ROW) - 2 * down;
-        self.put(field, x + across, y + down, width - 2 * across, height);
-    }
-
-    /// Places the options of a section next to each other, in as many rows as they need.
-    fn choices(&self, y: i32, section: Section) -> i32 {
+    /// A card with rows below its title.
+    fn section(&self, section: Section, area: Area, y: i32) -> i32 {
         let controls = &self.ui.controls;
-        let (left, width) = self.inside();
-        let (row, gap, between) = (self.s(ROW), self.s(8), self.s(24));
-        let (mut x, mut y) = (left, y);
-        for choice in choices(section) {
-            let text = self.ui.text_width(t(choice.title()));
-            let (field, near) = (self.s(76), self.s(4));
-            let (stepper, box_width) = (
-                field + 2 * (row + near),
-                self.ui.switch_indent() + self.s(6),
-            );
-            let list = self.s(150);
-            let needed = text
-                + match choice {
-                    Choice::Factor(_) => gap + stepper,
-                    Choice::Switch(_) => box_width,
-                    Choice::Action(action) if action.has_list() => list + near + 2 * self.s(12),
-                    Choice::Action(_) => 2 * self.s(12),
-                };
-            if x > left && x + needed > left + width {
-                (x, y) = (left, y + row + gap);
-            }
-            match *choice {
-                Choice::Factor(factor) => {
-                    let index = factor as usize;
-                    let label = controls.factor_labels[index];
-                    self.put(label, x, y + self.s(6), text, self.s(TEXT));
-                    let x = x + text + gap;
-                    self.put(controls.minus[index], x, y, row, row);
-                    self.put_field(controls.factors[index], x + row + near, y, field);
-                    let plus = x + stepper - row;
-                    self.put(controls.plus[index], plus, y, row, row);
-                }
-                Choice::Action(action) => {
-                    let index = action as usize;
-                    let mut button = x;
-                    if let Some(combo) = controls.lists[index] {
-                        self.put(combo.0, x, y, list, self.s(OPEN_LIST));
-                        button += list + near;
-                    }
-                    self.put(controls.actions[index], button, y, x + needed - button, row);
-                }
-                Choice::Switch(switch) => {
-                    self.put(controls.switches[switch as usize], x, y, needed, row);
-                }
-            }
-            x += needed + between;
+        let mut top = y;
+        if let Some(title) = controls.titles[section as usize] {
+            self.put(title, area.x + self.s(2), y, area.width, self.s(TEXT));
+            top += self.s(TEXT + 5);
         }
-        y + row
-    }
-
-    /// The options, and the saved places below. In a narrow window, a new place gets its own row.
-    fn player(&self, y: i32) -> i32 {
-        let controls = &self.ui.controls;
-        let (left, width) = self.inside();
-        let (row, gap, near) = (self.s(ROW), self.s(8), self.s(4));
-        let y = self.choices(y, Section::Player) + gap;
-        let button = |text| self.ui.text_width(t(text)) + self.s(28);
-        let (list, field) = (self.s(220), self.s(200));
-        let (teleport, delete, save) = (
-            button("Teleport"),
-            button("Delete"),
-            button("Save this place"),
-        );
-        self.put(controls.places.0, left, y, list, self.s(OPEN_LIST));
-        let x = left + list + near;
-        self.put(controls.teleport, x, y, teleport, row);
-        let x = x + teleport + near;
-        self.put(controls.delete_place, x, y, delete, row);
-        let x = x + delete + self.s(24);
-        let (x, y) = if x + field + near + save > left + width {
-            (left, y + row + gap)
-        } else {
-            (x, y)
+        let mut rows = Rows {
+            on: self,
+            area: area.shrink(self.s(INSET)),
+            top: top + self.s(2),
+            count: 0,
         };
-        self.put_field(controls.place_name, x, y, field);
-        self.put(controls.save_place, x + field + near, y, save, row);
-        y + row
-    }
-
-    fn world(&self, y: i32) -> i32 {
-        let controls = &self.ui.controls;
-        let (left, width) = self.inside();
-        let (row, gap) = (self.s(ROW), self.s(8));
-        let y = self.choices(y, Section::World) + gap;
-        let text = y + self.s(6);
-        let (label, field, button) = (self.s(130), self.s(110), self.s(120));
-        self.put(controls.money_label, left, text, label, self.s(TEXT));
-        let x = left + label + gap;
-        self.put_field(controls.money, x, y, field);
-        let x = x + field + gap;
-        self.put(controls.set_money, x, y, button, row);
-        let x = x + button + 2 * gap;
-        let rest = left + width - x;
-        self.put(controls.world_note, x, text, rest, self.s(TEXT));
-        y + row
-    }
-
-    fn inventory(&self, y: i32) -> i32 {
-        let controls = &self.ui.controls;
-        let (left, width) = self.inside();
-        let (row, gap, table) = (self.s(ROW), self.s(8), controls.inventory);
-        let search = self.s(260);
-        self.put_field(controls.search, left, y, search);
-        let x = left + search + self.s(4);
-        self.put(controls.clear, x, y, row, row);
-        let x = x + row + self.s(16);
-        let switch = self.ui.text_width(t(SHOW_ALL)) + self.ui.switch_indent() + self.s(6);
-        self.put(controls.show_all, x, y, switch, row);
-        let x = x + switch + gap;
-        let (rest, hint) = (left + width - x, self.ui.text_width(t(SORT_HINT)));
-        if hint <= rest {
-            self.put(controls.sort_hint, x, y + self.s(6), rest, self.s(TEXT));
-        } else {
-            self.hide(controls.sort_hint);
+        for &choice in choices(section) {
+            rows.choice(choice);
         }
+        match section {
+            Section::Places => {
+                rows.combo(controls.places_label, controls.places);
+                rows.named_buttons(
+                    controls.chosen_label,
+                    &[controls.delete_place, controls.teleport],
+                );
+                rows.field_button(
+                    controls.save_label,
+                    None,
+                    controls.place_name,
+                    controls.save_place,
+                );
+            }
+            Section::Weather => rows.field_button(
+                controls.money_label,
+                Some(controls.money_hint),
+                controls.money,
+                controls.set_money,
+            ),
+            Section::Settings => {
+                rows.combo(controls.language_label, controls.language);
+                rows.named_buttons(controls.reset_label, &[controls.reset]);
+                rows.named_buttons(controls.reload_label, &[controls.reload]);
+                rows.named_buttons(controls.diagnostics_label, &[controls.diagnostics]);
+            }
+            _ => {}
+        }
+        let bottom = rows.bottom() + self.s(2);
+        self.card(area, top, bottom);
+        bottom + self.s(GAP)
+    }
 
-        let y = y + row + gap;
-        self.put(*table, left, y, width, self.s(INVENTORY));
+    fn inventory(&self, area: Area, y: i32) -> i32 {
+        let controls = &self.ui.controls;
+        let inner = area.shrink(self.s(INSET));
+        let line = y + self.s(10);
+        let switch =
+            self.text_width(controls.show_all, &self.ui.theme.font) + self.s(SWITCH.0 + 14);
+        let x = inner.right() - switch;
+        self.button(controls.show_all, x, line, switch);
+        let clear = x - self.s(16 + BUTTON);
+        self.button(controls.clear, clear, line, self.s(BUTTON));
+        self.field(controls.search, inner.x, line, clear - self.s(4) - inner.x);
+
+        let (top, height) = (line + self.s(BUTTON + 8), self.s(INVENTORY) + self.extra);
+        let table = controls.inventory;
+        self.put(*table, inner.x, top, inner.width, height);
         if self.moves.is_some() {
-            // SAFETY: Has no requirements.
-            let scroll_bar = unsafe { GetSystemMetrics(SM_CXVSCROLL) };
             let (number, delete) = (self.s(120), self.s(36));
-            table.set_column_width(0, width - 2 * number - delete - scroll_bar);
-            table.set_column_width(1, number);
-            table.set_column_width(2, number);
-            table.set_column_width(3, delete);
+            let name = inner.width - 2 * number - delete - scroll_bar();
+            for (column, width) in [name, number, number, delete].into_iter().enumerate() {
+                table.set_column_width(column, width);
+            }
         }
-
-        let (y, weight) = (y + self.s(INVENTORY) + gap, self.s(230));
-        let hint = width - weight - gap;
-        self.put(controls.inventory_hint, left, y, hint, self.s(TEXT));
-        let right = left + width - weight;
-        self.put(controls.weight, right, y, weight, self.s(TEXT));
-        y + self.s(TEXT)
+        let bottom = top + height + self.s(INSET);
+        self.card(area, y, bottom);
+        bottom + self.s(GAP)
     }
 
-    fn activity(&self, y: i32, height: i32) -> i32 {
-        let log = self.ui.controls.log;
-        let (left, width) = self.inside();
-        self.put(*log, left, y, width, height);
+    fn events(&self, area: Area, y: i32) -> i32 {
+        let is_alone = self.ui.layout.visible_pages().len() == 1;
+        let height = self.s(EVENTS) + if is_alone { self.extra } else { 0 };
+        let inner = area.shrink(self.s(INSET));
+        let (log, top) = (self.ui.controls.log, y + self.s(8));
+        self.put(*log, inner.x, top, inner.width, height);
         if self.moves.is_some() {
-            // SAFETY: Has no requirements.
-            let scroll_bar = unsafe { GetSystemMetrics(SM_CXVSCROLL) };
             let time = self.s(64);
             log.set_column_width(0, time);
-            log.set_column_width(1, width - time - scroll_bar);
+            log.set_column_width(1, inner.width - time - scroll_bar());
         }
-        y + height
+        let bottom = top + height + self.s(INSET);
+        self.card(area, y, bottom);
+        bottom + self.s(GAP)
     }
 }
 
+/// The width of a scroll bar.
+fn scroll_bar() -> i32 {
+    // SAFETY: Has no requirements.
+    unsafe { GetSystemMetrics(SM_CXVSCROLL) }
+}
+
 impl Ui {
+    /// Whether a table takes the height that is left, so that the whole content fits exactly.
+    fn takes_extra_height(&self) -> bool {
+        self.layout.is_visible(Page::Inventory) || self.layout.visible_pages() == [Page::Activity]
+    }
+
+    fn arrange_sidebar(&self) {
+        let controls = &self.controls;
+        let (margin, width) = (self.s(8), self.s(SIDEBAR - 16));
+        controls.logo.move_to(margin, self.s(12), width, self.s(40));
+        for (button, index) in controls.nav.into_iter().zip(0..) {
+            let y = self.s(66) + index * self.s(36);
+            button.move_to(margin, y, width, self.s(33));
+        }
+    }
+
     fn arrange_bar(&self) {
         let width = self.main.client_rect().right - self.s(2 * MARGIN);
         self.controls
             .status
-            .move_to(self.s(MARGIN), self.s(8), width, self.s(TEXT));
+            .move_to(self.s(MARGIN), self.s(7), width, self.s(TEXT));
     }
 
     pub fn arrange(&self) {
@@ -421,35 +563,39 @@ impl Ui {
         }
         self.cancel_amount();
         let window = self.main.client_rect();
-        let bar = self.s(34);
+        let (bar, side) = (self.s(32), self.s(SIDEBAR));
+        let height = (window.bottom - bar).max(0);
         self.bar.move_to(0, window.bottom - bar, window.right, bar);
+        self.side.move_to(0, 0, side, height);
         self.content
-            .move_to(0, 0, window.right, (window.bottom - bar).max(0));
+            .move_to(side, 0, (window.right - side).max(0), height);
+        self.arrange_sidebar();
         self.arrange_bar();
         self.content.set_redraw(false);
-        let mut log_height = 0;
+        let mut extra = 0;
         // The scroll bar takes width, so measure again once it shows.
         for _ in 0..2 {
             let content = self.content.client_rect();
-            let fixed = Arrangement::new(self, content.right, None).arrange(0);
-            let is_open = self.layout.is_open(Section::Activity);
-            log_height = if is_open {
-                (content.bottom - fixed).max(self.s(LOG))
+            let fixed = Arrangement::new(self, content.right, 0, None).arrange();
+            extra = if self.takes_extra_height() {
+                (content.bottom - fixed).max(0)
             } else {
                 0
             };
-            self.set_scroll_bar(fixed + log_height, content.bottom);
+            self.set_scroll_bar(fixed + extra, content.bottom);
         }
         // SAFETY: The list is passed on through every call and ended once.
         unsafe {
             let moves = BeginDeferWindowPos(MANY_CONTROLS);
-            let arrangement = Arrangement::new(self, self.content.client_rect().right, Some(moves));
-            arrangement.arrange(log_height);
+            let width = self.content.client_rect().right;
+            let arrangement = Arrangement::new(self, width, extra, Some(moves));
+            arrangement.arrange();
             let moves = arrangement.moves.map_or(null_mut(), Cell::into_inner);
             if !moves.is_null() {
                 EndDeferWindowPos(moves);
             }
         }
+        self.show_hints();
         self.content.set_redraw(true);
         draw_at_once(self.content);
         // What is outside the screen has no picture yet.
@@ -457,6 +603,19 @@ impl Ui {
             self.content.redraw_all(0);
         }
         self.layout.is_arranging.set(false);
+    }
+
+    /// Scrolls until the title of the page is visible.
+    pub fn scroll_to_page(&self, page: Page) {
+        let tops = self.layout.tops.get();
+        let Some(&(_, top)) = tops.iter().find(|(other, _)| *other == page) else {
+            return;
+        };
+        let position = self.scroll_position();
+        let visible = position..position + self.content.client_rect().bottom / 2;
+        if !visible.contains(&top) {
+            self.scroll_to(top);
+        }
     }
 
     fn set_scroll_bar(&self, total: i32, visible: i32) {
@@ -505,6 +664,9 @@ impl Ui {
         layout
             .cards
             .update(|cards| cards.iter_mut().for_each(shift));
+        layout
+            .lines
+            .update(|lines| lines.iter_mut().for_each(shift));
         let visible = self.content.client_rect().bottom;
         self.set_scroll_bar(layout.content_height.get(), visible);
         self.content.scroll_content(distance);

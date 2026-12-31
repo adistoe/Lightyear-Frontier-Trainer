@@ -33,6 +33,18 @@ impl Action {
         Self::Weather,
     ];
 
+    /// The text of the button. The title stands in front of it.
+    pub fn button(self) -> &'static str {
+        match self {
+            Self::Repair => "Repair",
+            Self::Upright => "Set upright",
+            Self::Water => "Water",
+            Self::Grow => "Grow",
+            Self::Fertilize => "Fertilize",
+            Self::Weather => "Set weather",
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Repair => "Repair the mech and its tools",
@@ -40,7 +52,7 @@ impl Action {
             Self::Water => "Water all crops",
             Self::Grow => "Let all crops grow",
             Self::Fertilize => "Fertilize all crops",
-            Self::Weather => "Set weather",
+            Self::Weather => "Weather",
         }
     }
 

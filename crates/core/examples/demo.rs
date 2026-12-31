@@ -3,7 +3,7 @@
 //! `cargo run --example demo -- <folder> <width> <height> <language>` writes `shot.bmp` into the
 //! folder. The window stays off the screen, and its settings are kept in the folder too. With
 //! `waiting` as the fifth argument it shows the window before the game is started,
-//! and with `guest` the window of a guest.
+//! and with `guest` the window of a guest. The variables `PAGE` and `PINNED` choose the pages.
 
 use std::error::Error;
 use std::ffi::c_void;
@@ -43,7 +43,14 @@ fn prepare(folder: &Path, language: &str, is_waiting: bool) -> std::io::Result<L
     let settings = folder.join("Lightyear Frontier Trainer");
     fs::create_dir_all(&settings)?;
     let options = "MechSpeed=150\r\nUnlimitedFuel=1\r\n";
-    let text = format!("[Settings]\r\nLanguage={language}\r\n{options}");
+    // Pages by their numbers, such as `PAGE=4 PINNED=01`
+    let page = env::var("PAGE").unwrap_or_else(|_| "0".to_owned());
+    let pinned: String = env::var("PINNED")
+        .unwrap_or_default()
+        .chars()
+        .map(|number| format!("Pinned{number}=1\r\n"))
+        .collect();
+    let text = format!("[Settings]\r\nLanguage={language}\r\nPage={page}\r\n{pinned}{options}");
     fs::write(settings.join("LFTrainer.ini"), text)?;
     let mut api = LoaderApi::new();
     api.version = LOADER_API_VERSION;

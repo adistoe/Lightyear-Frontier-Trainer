@@ -296,11 +296,7 @@ pub fn on_inventory(message: Message) -> Option<LRESULT> {
     if !matches!(message.id, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
         return None;
     }
-    let point = POINT {
-        x: i32::from(message.lparam as i16),
-        y: i32::from((message.lparam >> 16) as i16),
-    };
-    with_ui(|ui| ui.press_amount(point))
+    with_ui(|ui| ui.press_amount(message.point()))
         .filter(|&is_done| is_done)
         .map(|_| 0)
 }

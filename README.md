@@ -56,6 +56,7 @@ The pages, and what else is good to know:
   - Set the mech upright where it is, if it lies on its side.
   - More damage for the spike saw, so that rocks and trees break faster.
   - A longer range for the vacuum.
+  - Risky: 8 chip slots on every part that has slots, and more power for its parts and chips.
 - **Farm** has the options for your crops and buildings. When you play together, they apply to everyone.
   - Build and craft for free. This makes deliveries free as well.
   - Plant without using up seeds. You need at least one. A seed that has no room is not dropped either, so
@@ -70,6 +71,8 @@ The pages, and what else is good to know:
   - Lay out a field in front of you, with up to 10 columns and rows. The names of the plants are those that the
     game uses internally.
   - Feed and water all animals, let them grow up, or pet them.
+  - Risky: buildings that do not collapse, no matter how far they reach, unlimited farm centers and a higher
+    capacity of storages.
 - **World** has the money, the time and the weather. When you play together, they apply to everyone.
   - Freeze the time of day.
   - The speed of the day only changes how fast the clock of the game runs.
@@ -84,8 +87,11 @@ The pages, and what else is good to know:
   - Uncover the whole map, so that no fog hides it.
   - Reveal all regions on the map, with their names and details. Like uncovering the map, this stays in the
     save, so the trainer asks first.
-- When you play together, only the host can use the god modes, protect or improve the tools and change the farm
-  and the world, except for hiding the displays. For guests they are greyed out; everything else also works as a guest.
+  - Unlock all recipes, get one of every chip for the mech, or reach the next milestone of the deliveries. This
+    changes your progress for good, so the trainer asks first. There is no button to unlock all buildings, because
+    their list also contains internal ones of the game.
+- When you play together, only the host can use the god modes and the risky options, protect or improve the tools
+  and change the farm and the world, except for hiding the displays. For guests they are greyed out; everything else also works as a guest.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you
@@ -115,6 +121,19 @@ The pages, and what else is good to know:
 - When the game is closed, the trainer waits for the next start. Closing the window ends the trainer.
 - The settings are in `%APPDATA%\Lightyear Frontier Trainer`, the log `LFTrainer.log` is next to the EXE.
 
+## Risky options
+
+The options under **Risky without the trainer** go beyond the limits of the game. The trainer asks before it
+switches them on. Always start the trainer before you load the save, and keep a copy of the save. Otherwise:
+
+| Option | If you load the save without the trainer or switch the option off |
+|---|---|
+| Buildings do not collapse | Buildings that reach too far can collapse, some of them as soon as you close the trainer. |
+| 8 chip slots on every part | All chips in the additional slots are lost when you load the save. |
+| Power of the mech | You cannot get into a mech that needs too much power until you remove parts or chips in the workshop. |
+| Capacity of storages | Storages that are too full keep their items, but accept nothing until they are below their normal capacity. |
+| Unlimited farm centers | You cannot build any more farm centers. |
+
 ## Build
 
 Needs [Rust](https://rustup.rs) on Windows with the MSVC toolchain and the C++ build tools of Visual Studio:
@@ -128,7 +147,7 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window without the game for the screenshot:
 
 ```powershell
-$env:PAGE = 1; $env:PINNED = "04"; cargo run --example demo -- <existing folder> 1200 1000 en
+$env:PAGE = 1; $env:PINNED = "04"; cargo run --example demo -- <existing folder> 1200 1300 en
 ```
 
 `PAGE` is the open page and `PINNED` the pinned ones, by their numbers from the top, starting with 0.

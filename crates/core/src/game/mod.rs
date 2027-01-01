@@ -2,7 +2,6 @@
 
 pub mod actions;
 mod buildings;
-pub mod costs;
 mod debug;
 pub mod deliveries;
 pub mod diagnostics;

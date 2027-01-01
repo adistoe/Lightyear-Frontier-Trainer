@@ -14,7 +14,7 @@ use crate::game::merchant::Answer;
 use crate::game::options::{
     Applied, Effect, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World, lowered_risks,
 };
-use crate::game::{costs, deliveries, seeds, wear};
+use crate::game::{deliveries, seeds, wear};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -76,15 +76,13 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Action(Action::Upright),
         ],
         Section::Tools => &[
-            Choice::Switch(Switch::FreeUpgrades),
             Choice::Factor(Factor::ToolDamage),
             Choice::Factor(Factor::VacuumRange),
             Choice::Switch(Switch::ChipSlots),
             Choice::Factor(Factor::MechPower),
         ],
         Section::Costs => &[
-            Choice::Switch(Switch::FreeBuilding),
-            Choice::Switch(Switch::FreeCrafting),
+            Choice::Switch(Switch::FreeCosts),
             Choice::Switch(Switch::FreeSeeds),
             Choice::Switch(Switch::FreeDeliveries),
             Choice::Switch(Switch::BuildingSupport),
@@ -119,7 +117,6 @@ pub fn choices(section: Section) -> &'static [Choice] {
         Section::Weather => &[
             Choice::Action(Action::Weather),
             Choice::Action(Action::Hazard),
-            Choice::Switch(Switch::FreePurchases),
             Choice::Action(Action::CallMerchant),
             Choice::Action(Action::Merchant),
         ],
@@ -169,19 +166,7 @@ impl OptionsView {
     }
 }
 
-/// Earlier versions had one option for everything.
-fn split_free_costs(settings: &Settings) {
-    const OLD_KEY: &str = "FreeCosts";
-    if settings.flag(OLD_KEY, false) {
-        for switch in Switch::EVERYTHING_FREE {
-            settings.set_flag(switch.key(), true);
-        }
-    }
-    settings.remove(OLD_KEY);
-}
-
 fn load(settings: &Settings) -> Options {
-    split_free_costs(settings);
     let mut options = Options::default();
     for switch in Switch::ALL {
         options.set_on(switch, settings.flag(switch.key(), false));
@@ -278,7 +263,6 @@ impl Ui {
                 view.mods.set(Some(mods));
                 for (name, result) in [
                     ("Seeds", seeds::find(game.engine())),
-                    ("Costs", costs::find(game.engine())),
                     ("Deliveries", deliveries::find(game.engine())),
                     ("Tools", wear::find(game.engine())),
                 ] {
@@ -654,20 +638,6 @@ mod tests {
         store(&settings, &Options::default());
         assert_eq!(load(&settings), Options::default());
         assert_eq!(settings.text(Switch::Water.key()), "");
-    }
-
-    #[test]
-    fn free_costs_are_split_once() {
-        let settings = TempSettings::new();
-        settings.set_flag("FreeCosts", true);
-        let options = load(&settings);
-        for switch in Switch::ALL {
-            let is_free = Switch::EVERYTHING_FREE.contains(&switch);
-            assert_eq!(options.is_on(switch), is_free, "{switch:?}");
-        }
-        assert_eq!(settings.text("FreeCosts"), "");
-        store(&settings, &Options::default());
-        assert_eq!(load(&settings), Options::default());
     }
 
     #[test]

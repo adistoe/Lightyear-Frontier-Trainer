@@ -14,7 +14,6 @@ mod offset {
     pub const FLAGS: usize = 0x8;
     pub const CLASS: usize = 0x10;
     pub const NAME: usize = 0x18;
-    pub const OWNER: usize = 0x20;
     // Classes
     pub const NEXT: usize = 0x28;
     pub const SUPER: usize = 0x40;
@@ -275,11 +274,6 @@ impl Engine {
 
     pub fn class_of(&self, object: usize) -> Option<usize> {
         self.pointer(object + offset::CLASS)
-    }
-
-    /// The object that contains this one, such as the class of a function.
-    pub fn owner_of(&self, object: usize) -> Option<usize> {
-        self.pointer(object + offset::OWNER)
     }
 
     /// Whether an object belongs to the class of this default object, or to one based on it.

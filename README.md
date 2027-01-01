@@ -56,17 +56,15 @@ The pages, and what else is good to know:
   - Repair the mech and all installed tools with one click, without a repair kit.
   - Clean the mech with one click.
   - Set the mech upright where it is, if it lies on its side.
-  - Upgrade the mech and craft its chips for free, without having the items.
   - More damage for the spike saw, so that rocks and trees break faster.
   - A longer range for the vacuum.
   - Risky: 8 chip slots on every part that has slots, and more power for its parts and chips.
 - **Farm** has the options for your crops and buildings. When you play together, they apply to everyone.
-  - Build or craft for free, without having the items. Each has its own switch.
+  - Build, craft, upgrade the mech and buy from the merchant for free, without having the items or the money. This
+    makes deliveries free as well.
   - Plant without using up seeds. You need at least one. A seed that has no room is not dropped either, so
     you always keep the same number.
-  - Send deliveries without having or using up the items.
-  - Guests only build, craft and upgrade for free when the switches for free building, crafting, upgrades,
-    purchases and deliveries are all on.
+  - Send deliveries without having or using up the items, while everything else keeps its costs.
   - Unlimited fuel for generators. Their tanks are full while it is on, and they do not use up the fuel in their
     storage. When you switch it off, they get their old amount back.
   - Unlimited fuel and water for drones. They use no fuel, and the water tanks of their stations are full.
@@ -84,7 +82,6 @@ The pages, and what else is good to know:
   - The speed of the game changes everything, including movements and the clock.
   - Set the time of day, or skip to the next day.
   - Stop the current hazard.
-  - Buy from the merchant for free, without having the money. They also bring back lost things for free.
   - Call the merchant at any time of day, or restock them. You need a landing pad. If you call them outside their
     visiting hours, they stay until the end of the next regular visit, or until you close the trainer.
   - Choose the weather. It lasts for about one day of the game. The names are those that the game uses
@@ -99,9 +96,9 @@ The pages, and what else is good to know:
     changes your progress for good, so the trainer asks first. There is no button to unlock all buildings, because
     their list also contains internal ones of the game.
 - When you play together, only the host can use the god modes and the risky options, protect the tools, make the
-  spike saw stronger, upgrade the mech for free and change the farm and the world, except for hiding the displays.
-  For guests they are greyed out, and a hint in the sidebar tells why; everything else also works as a guest. The
-  longer range of the vacuum then does not apply to creatures.
+  spike saw stronger and change the farm and the world, except for hiding the displays. For guests they are greyed
+  out, and a hint in the sidebar tells why; everything else also works as a guest. The longer
+  range of the vacuum then does not apply to creatures.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you

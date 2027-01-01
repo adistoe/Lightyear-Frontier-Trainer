@@ -122,12 +122,9 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Farm", "Farm"),
     ("The mech does not tip over", "Der Mech kippt nicht um"),
     ("Full speed with a trailer", "Volles Tempo mit Anhänger"),
-    ("Free building", "Kostenlos bauen"),
-    ("Free crafting", "Kostenlos herstellen"),
-    ("Free upgrades for the mech", "Mech kostenlos verbessern"),
     (
-        "Free purchases from the merchant",
-        "Kostenlos beim Händler einkaufen",
+        "Free building, crafting, upgrades and purchases",
+        "Kostenlos bauen, herstellen, verbessern und einkaufen",
     ),
     (
         "Plant without using up seeds",

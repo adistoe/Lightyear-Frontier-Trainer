@@ -5,16 +5,25 @@
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use super::costs::Flag;
-use super::engine::{Engine, Missing};
+use super::engine::{Engine, Function, Missing};
 use super::hooks::{Hooks, first_parameter};
+
+/// `GetGameState`
+#[repr(C)]
+struct GetState {
+    context: usize,
+    state: usize,
+}
 
 struct Deliveries {
     engine: Engine,
     hooks: Hooks<5>,
     /// Default object of the deliveries
     system: usize,
-    flag: Flag,
+    statics: usize,
+    game_state: Function<GetState>,
+    /// Whether everything is free, in the state of the game
+    is_free: usize,
 }
 
 static DELIVERIES: OnceLock<Deliveries> = OnceLock::new();
@@ -24,12 +33,30 @@ impl Deliveries {
     ///
     /// Only with the arguments that the engine has passed.
     unsafe fn run_free(&self, index: usize, object: usize, call: usize, result: *mut c_void) {
-        // SAFETY: The engine calls on the main thread with its arguments, and the object belongs to
-        // the running game.
+        let memory = self.engine.memory;
+        let mut parameters = GetState {
+            context: object,
+            state: 0,
+        };
+        // SAFETY: The engine calls on the main thread, and the object belongs to the running game.
+        let is_done = unsafe {
+            self.engine
+                .call(self.statics, self.game_state, &mut parameters)
+        };
+        let address = parameters.state + self.is_free;
+        let before = (is_done && parameters.state != 0)
+            .then(|| memory.read::<u8>(address))
+            .flatten();
+        // SAFETY: This is the place of a truth value, which gets its old value back. The rest are
+        // the arguments of the engine.
         unsafe {
-            self.flag.with(&self.engine, object, || {
-                self.hooks.run(index, object, call, result);
-            });
+            if before.is_some() {
+                memory.write(address, 1_u8);
+            }
+            self.hooks.run(index, object, call, result);
+            if let Some(before) = before {
+                memory.write(address, before);
+            }
         }
     }
 }
@@ -72,10 +99,13 @@ pub fn find(engine: &Engine) -> Result<(), Missing> {
     if DELIVERIES.get().is_some() {
         return Ok(());
     }
-    let [system, controller] = engine.find_objects([
+    let [system, controller, statics, state] = engine.find_objects([
         "Default__DeliverySystem",
         "Default__FarMechPlayerController",
+        "Default__GameplayStatics",
+        "Default__FarMechGameStateBase",
     ])?;
+    let state = engine.class_of(state).ok_or("FarMechGameStateBase")?;
     let hooks = Hooks::find(
         engine,
         [
@@ -94,7 +124,9 @@ pub fn find(engine: &Engine) -> Result<(), Missing> {
         engine: *engine,
         hooks,
         system,
-        flag: Flag::find(engine)?,
+        statics,
+        game_state: engine.function(statics, "GetGameState")?,
+        is_free: engine.property(state, "bDebugAreCostsFree")?,
     });
     Ok(())
 }

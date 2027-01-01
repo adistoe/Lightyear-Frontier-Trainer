@@ -9,6 +9,7 @@ use std::mem::offset_of;
 use std::time::Duration;
 
 use super::buildings::{Buildings, DRONE_STATION, GENERATOR, MACHINE, STORAGE};
+use super::costs::{self, Cost};
 use super::engine::{Array, Engine, Function, Missing};
 use super::inventory::Game;
 use super::limits::{Lasting, Limits};
@@ -36,6 +37,13 @@ const ANY_TILT: f32 = 720.0;
 const MOST_CAPACITY: f64 = 1e9;
 pub const MOST_MONEY: i32 = 999_999_999;
 
+const COSTS: [(Switch, Cost); 4] = [
+    (Switch::FreeBuilding, Cost::Building),
+    (Switch::FreeCrafting, Cost::Crafting),
+    (Switch::FreeUpgrades, Cost::Upgrades),
+    (Switch::FreePurchases, Cost::Purchases),
+];
+
 /// Options that are on or off. The numbers are only used while the trainer runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Switch {
@@ -51,7 +59,10 @@ pub enum Switch {
     Boost,
     Stability,
     Towing,
-    FreeCosts,
+    FreeBuilding,
+    FreeCrafting,
+    FreeUpgrades,
+    FreePurchases,
     FreeSeeds,
     FreeDeliveries,
     ToolWear,
@@ -66,7 +77,7 @@ pub enum Switch {
 }
 
 impl Switch {
-    pub const COUNT: usize = 24;
+    pub const COUNT: usize = 27;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -81,7 +92,10 @@ impl Switch {
         Self::Boost,
         Self::Stability,
         Self::Towing,
-        Self::FreeCosts,
+        Self::FreeBuilding,
+        Self::FreeCrafting,
+        Self::FreeUpgrades,
+        Self::FreePurchases,
         Self::FreeSeeds,
         Self::FreeDeliveries,
         Self::ToolWear,
@@ -93,6 +107,15 @@ impl Switch {
         Self::BuildingSupport,
         Self::FarmCenters,
         Self::ChipSlots,
+    ];
+
+    /// What makes everything free that the game itself can make free
+    pub const EVERYTHING_FREE: [Self; 5] = [
+        Self::FreeBuilding,
+        Self::FreeCrafting,
+        Self::FreeUpgrades,
+        Self::FreePurchases,
+        Self::FreeDeliveries,
     ];
 
     pub fn title(self) -> &'static str {
@@ -109,7 +132,10 @@ impl Switch {
             Self::Boost => "Unlimited forward jumps",
             Self::Stability => "The mech does not tip over",
             Self::Towing => "Full speed with a trailer",
-            Self::FreeCosts => "Free building and crafting",
+            Self::FreeBuilding => "Free building",
+            Self::FreeCrafting => "Free crafting",
+            Self::FreeUpgrades => "Free upgrades for the mech",
+            Self::FreePurchases => "Free purchases from the merchant",
             Self::FreeSeeds => "Plant without using up seeds",
             Self::FreeDeliveries => "Send deliveries without items",
             Self::ToolWear => "Tools do not wear out",
@@ -145,7 +171,9 @@ impl Switch {
     pub fn is_host_only(self) -> bool {
         match self {
             Self::FreezeTime | Self::PlayerGod | Self::MechGod | Self::GeneratorFuel => true,
-            Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
+            Self::FreeBuilding | Self::FreeCrafting | Self::FreeUpgrades => true,
+            Self::FreePurchases => true,
+            Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
             Self::DroneSupplies | Self::BuildingSupport => true,
             Self::FarmCenters | Self::ChipSlots => true,
             Self::Jetpack | Self::Jumps | Self::Teleport | Self::MapTeleport => false,
@@ -169,7 +197,10 @@ impl Switch {
             Self::Boost => "UnlimitedForwardJumps",
             Self::Stability => "StableMech",
             Self::Towing => "FastTowing",
-            Self::FreeCosts => "FreeCosts",
+            Self::FreeBuilding => "FreeBuilding",
+            Self::FreeCrafting => "FreeCrafting",
+            Self::FreeUpgrades => "FreeUpgrades",
+            Self::FreePurchases => "FreePurchases",
             Self::FreeSeeds => "FreeSeeds",
             Self::FreeDeliveries => "FreeDeliveries",
             Self::ToolWear => "ToolWear",
@@ -1201,6 +1232,8 @@ impl Mods {
             }
             let is_on = |switch| mode.is_some() && options.is_on(switch);
             seeds::set_free(is_on(Switch::FreeSeeds));
+            let free = COSTS.into_iter().filter(|&(switch, _)| is_on(switch));
+            costs::set_free(free.map(|(_, cost)| cost));
             deliveries::set_free(is_on(Switch::FreeDeliveries));
             wear::set_off(is_on(Switch::ToolWear));
             let state = self.static_object(self.functions.game_state, controller)?;
@@ -1751,7 +1784,8 @@ impl Mods {
                 });
             }
             self.apply_day_speed(mode, state, options, applied);
-            let is_free = options.is_on(Switch::FreeCosts);
+            // The game also tells the guests, so this is only right when nothing has a cost.
+            let is_free = Switch::EVERYTHING_FREE.iter().all(|&it| options.is_on(it));
             let address = state + offsets.free_costs;
             self.replace(&mut applied.free_costs, address, |costs| {
                 if is_free { 1 } else { costs }
@@ -2005,7 +2039,10 @@ mod tests {
                 Switch::FreezeTime,
                 Switch::PlayerGod,
                 Switch::MechGod,
-                Switch::FreeCosts,
+                Switch::FreeBuilding,
+                Switch::FreeCrafting,
+                Switch::FreeUpgrades,
+                Switch::FreePurchases,
                 Switch::FreeSeeds,
                 Switch::FreeDeliveries,
                 Switch::ToolWear,

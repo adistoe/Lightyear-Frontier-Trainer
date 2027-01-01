@@ -25,8 +25,6 @@ const QUALITY: u8 = 1;
 const LIQUID: u8 = 13;
 /// `EItemTag::LargeItem`: logs and boulders that the mech carries
 const LARGE: u8 = 40;
-/// The most different items that an inventory can plausibly have
-const MOST_STACKS: usize = 5000;
 
 const TIMEOUT: Duration = Duration::from_millis(300);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -41,30 +39,8 @@ struct ItemStack {
     most: i32,
 }
 
-/// An entry of the set with the stacks
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-struct StackEntry {
-    stack: ItemStack,
-    _next: i32,
-    _index: i32,
-}
-
 // SAFETY: It consists of numbers.
-unsafe impl Plain for StackEntry {}
-
-/// `TSet`, as far as it is needed
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-struct Set {
-    entries: Array,
-    /// Which entries are used, if there are few
-    few_flags: [u32; 4],
-    many_flags: usize,
-}
-
-// SAFETY: It consists of numbers.
-unsafe impl Plain for Set {}
+unsafe impl Plain for ItemStack {}
 
 /// `FText`
 type Text = [usize; 3];
@@ -301,19 +277,16 @@ impl Game {
     }
 
     fn stacks(&self, inventory: usize) -> Option<Vec<Stack>> {
-        let engine = &self.engine;
-        let set = engine.memory.read::<Set>(inventory + self.offsets.stacks)?;
-        let entries = engine.items::<StackEntry>(set.entries)?;
-        if entries.len() > MOST_STACKS {
-            return None;
-        }
-        let flags = if set.many_flags == 0 {
-            set.few_flags.to_vec()
-        } else {
-            let count = entries.len().div_ceil(32);
-            engine.memory.read_many::<u32>(set.many_flags, count)?
-        };
-        Some(used_stacks(&entries, &flags))
+        let place = inventory + self.offsets.stacks;
+        let stacks = self.engine.set_entries::<ItemStack>(place)?;
+        let stacks = stacks.into_iter().map(|(_, stack)| Stack {
+            key: StackKey {
+                name: stack.name,
+                quality: stack.quality,
+            },
+            count: stack.size,
+        });
+        Some(stacks.collect())
     }
 
     /// Calls a function without conditions other than those of `Engine::call`.
@@ -539,23 +512,6 @@ fn sum(before: i32, count: i32, most: i32) -> i32 {
     before.saturating_add(count).min(most.max(before))
 }
 
-fn used_stacks(entries: &[StackEntry], flags: &[u32]) -> Vec<Stack> {
-    let is_used = |index: usize| {
-        let flags = flags.get(index / 32).copied().unwrap_or(0);
-        flags >> (index % 32) & 1 != 0
-    };
-    let used = entries.iter().enumerate();
-    used.filter(|&(index, _)| is_used(index))
-        .map(|(_, entry)| Stack {
-            key: StackKey {
-                name: entry.stack.name,
-                quality: entry.stack.quality,
-            },
-            count: entry.stack.size,
-        })
-        .collect()
-}
-
 /// The order of two texts in the language of Windows.
 pub fn compare(a: &str, b: &str) -> Ordering {
     let (a, b) = (wide(a), wide(b));
@@ -599,36 +555,13 @@ impl Game {
 mod tests {
     use super::*;
 
-    fn entry(number: u32, size: i32) -> StackEntry {
-        StackEntry {
-            stack: ItemStack {
-                name: Name([number, 0]),
-                quality: QUALITY,
-                size,
-                most: MOST,
-            },
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn structures_match_the_game() {
         assert_eq!(size_of::<ItemStack>(), 0x14);
-        assert_eq!(size_of::<StackEntry>(), 0x1C);
-        assert_eq!(std::mem::offset_of!(Set, many_flags), 0x20);
         assert_eq!(std::mem::offset_of!(GetDisplayName, text), 0x18);
         assert_eq!(std::mem::offset_of!(ContainsTag, is_contained), 0x15);
         assert_eq!(std::mem::offset_of!(AddItem, source), 0x10);
         assert_eq!(std::mem::offset_of!(RemoveItem, count), 0xC);
-    }
-
-    #[test]
-    fn skips_free_entries() {
-        let entries = [entry(1, 10), entry(2, 20), entry(3, 30)];
-        let stacks = used_stacks(&entries, &[0b101]);
-        let counts: Vec<i32> = stacks.iter().map(|stack| stack.count).collect();
-        assert_eq!(counts, [10, 30]);
-        assert!(used_stacks(&entries, &[]).is_empty());
     }
 
     #[test]

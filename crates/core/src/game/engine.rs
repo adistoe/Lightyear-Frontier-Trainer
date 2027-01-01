@@ -41,7 +41,7 @@ const MOST_ENTRIES: usize = 10_000;
 
 /// A name of the engine: its number in the table of names, and the number at its end.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Name(pub [u32; 2]);
 
 // SAFETY: It consists of numbers.
@@ -83,6 +83,43 @@ impl Array {
     pub fn len(self) -> usize {
         self.count.max(0) as usize
     }
+}
+
+/// A set of the engine, as far as it is needed.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+struct Set {
+    entries: Array,
+    /// Which entries are used, if there are few
+    few_flags: [u32; 4],
+    many_flags: usize,
+}
+
+// SAFETY: It consists of numbers.
+unsafe impl Plain for Set {}
+
+/// An entry of a set. The links are for the search in it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+struct SetEntry<T> {
+    value: T,
+    links: [i32; 2],
+}
+
+// SAFETY: The value is plain, and it needs at most the alignment of the links.
+unsafe impl<T: Plain> Plain for SetEntry<T> {}
+
+/// The used entries with their places.
+fn used<T: Copy>(entries: &[SetEntry<T>], flags: &[u32]) -> Vec<(usize, T)> {
+    let is_used = |place: usize| {
+        let flags = flags.get(place / 32).copied().unwrap_or(0);
+        flags >> (place % 32) & 1 != 0
+    };
+    let entries = entries.iter().enumerate();
+    entries
+        .filter(|&(place, _)| is_used(place))
+        .map(|(place, entry)| (place, entry.value))
+        .collect()
 }
 
 /// A function of the game with the structure of its parameters.
@@ -157,10 +194,13 @@ fn is_name_table(words: &[usize]) -> bool {
 }
 
 /// The place in an object that code reads first as a floating-point number:
-/// `movss xmm0, dword ptr [rcx + place]`
+/// `movss xmm0, dword ptr [rcx + place]` or `mov eax, dword ptr [rcx + place]`
 fn first_float(code: &[u8]) -> Option<usize> {
-    const READ: [u8; 4] = [0xF3, 0x0F, 0x10, 0x81];
-    let at = code.windows(READ.len()).position(|part| part == READ)? + READ.len();
+    const READS: [&[u8]; 2] = [&[0xF3, 0x0F, 0x10, 0x81], &[0x8B, 0x81]];
+    let at = READS.iter().find_map(|&read| {
+        let start = code.windows(read.len()).position(|part| part == read)?;
+        Some(start + read.len())
+    })?;
     let place = code.get(at..at + 4)?.try_into().ok()?;
     usize::try_from(i32::from_le_bytes(place)).ok()
 }
@@ -300,6 +340,23 @@ impl Engine {
             .ok_or(class)
     }
 
+    /// All objects of the class of this default object, without itself.
+    #[cfg(test)]
+    pub fn instances_of(&self, default: usize) -> Vec<usize> {
+        let class = self.class_of(default);
+        self.objects()
+            .filter(|&object| object != default && self.class_of(object) == class)
+            .collect()
+    }
+
+    /// All objects like this default object, with itself.
+    #[cfg(test)]
+    pub fn objects_like(&self, default: usize) -> Vec<usize> {
+        self.objects()
+            .filter(|&object| self.is_like(object, default))
+            .collect()
+    }
+
     /// The entries of a linked list.
     fn chain(&self, first: usize, next: usize) -> impl Iterator<Item = usize> {
         std::iter::successors(self.pointer(first), move |&at| self.pointer(at + next))
@@ -409,6 +466,20 @@ impl Engine {
             .flatten()
     }
 
+    /// The content of the set at this address, with the places of the entries in it.
+    pub fn set_entries<T: Plain>(&self, address: usize) -> Option<Vec<(usize, T)>> {
+        const { assert!(align_of::<T>() <= align_of::<i32>()) };
+        let set = self.memory.read::<Set>(address)?;
+        let entries = self.items::<SetEntry<T>>(set.entries)?;
+        let flags = if set.many_flags == 0 {
+            set.few_flags.to_vec()
+        } else {
+            let count = entries.len().div_ceil(32);
+            self.memory.read_many::<u32>(set.many_flags, count)?
+        };
+        Some(used(&entries, &flags))
+    }
+
     /// The content of a text, which ends with a zero.
     pub fn text(&self, text: Array) -> Option<String> {
         let text = self.items::<u16>(text)?;
@@ -447,6 +518,17 @@ mod tests {
 
     fn words(low: u32, high: u32) -> usize {
         low as usize | (high as usize) << 32
+    }
+
+    #[test]
+    fn skips_free_entries() {
+        assert_eq!(std::mem::offset_of!(Set, many_flags), 0x20);
+        let entries = [10, 20, 30].map(|value| SetEntry {
+            value,
+            links: [0; 2],
+        });
+        assert_eq!(used(&entries, &[0b101]), [(0, 10), (2, 30)]);
+        assert!(used(&entries, &[]).is_empty());
     }
 
     #[test]

@@ -450,13 +450,11 @@ impl Controls {
             Section::Supplies,
             Section::Driving,
             Section::Tools,
-            Section::MechLimits,
             Section::Costs,
             Section::Machines,
             Section::Crops,
             Section::Field,
             Section::Animals,
-            Section::FarmLimits,
             Section::Time,
             Section::Weather,
         ] {

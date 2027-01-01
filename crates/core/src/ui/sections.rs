@@ -58,19 +58,13 @@ impl Page {
     pub fn sections(self) -> &'static [Section] {
         match self {
             Self::Player => &[Section::Abilities, Section::Places],
-            Self::Mech => &[
-                Section::Supplies,
-                Section::Driving,
-                Section::Tools,
-                Section::MechLimits,
-            ],
+            Self::Mech => &[Section::Supplies, Section::Driving, Section::Tools],
             Self::Farm => &[
                 Section::Costs,
                 Section::Machines,
                 Section::Crops,
                 Section::Field,
                 Section::Animals,
-                Section::FarmLimits,
             ],
             Self::World => &[
                 Section::Time,
@@ -108,13 +102,11 @@ pub enum Section {
     Supplies,
     Driving,
     Tools,
-    MechLimits,
     Costs,
     Machines,
     Crops,
     Field,
     Animals,
-    FarmLimits,
     Time,
     Weather,
     View,
@@ -125,7 +117,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const COUNT: usize = 19;
+    pub const COUNT: usize = 17;
 
     /// The title above the card, `None` if that of the page is enough.
     pub fn title(self) -> Option<&'static str> {
@@ -134,8 +126,8 @@ impl Section {
             Self::Places => Some("Teleports"),
             Self::Supplies => Some("Protection and supplies"),
             Self::Driving => Some("Movement and weight"),
-            Self::Tools => Some("Tools"),
-            Self::Costs => Some("Costs"),
+            Self::Tools => Some("Tools and parts"),
+            Self::Costs => Some("Building and costs"),
             Self::Machines => Some("Machines and drones"),
             Self::Crops => Some("Crops and resources"),
             Self::Field => Some("New field"),
@@ -143,7 +135,6 @@ impl Section {
             Self::Time => Some("Time"),
             Self::Weather => Some("Weather and money"),
             Self::View => Some("Map and view"),
-            Self::MechLimits | Self::FarmLimits => Some("Risky without the trainer"),
             Self::Progress => Some("Progress"),
             Self::Items | Self::Events | Self::Settings => None,
         }
@@ -152,9 +143,6 @@ impl Section {
     /// The explanation next to the title.
     pub fn hint(self) -> Option<&'static str> {
         match self {
-            Self::MechLimits | Self::FarmLimits => Some(
-                "These options go beyond the limits of the game and can cause problems if you load the save without the trainer.\n\nAlways start the trainer before you load the save, and keep a copy of the save.",
-            ),
             Self::Progress => Some(
                 "These buttons change your progress for good. The save then also works without the trainer, but there is no way back. Keep a copy of the save.",
             ),

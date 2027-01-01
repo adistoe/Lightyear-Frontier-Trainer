@@ -258,7 +258,8 @@ impl Ui {
         controls.risks.set_visible(!risks.is_empty());
         let text = t("These options can cause problems if you load the save without the trainer:");
         let list: String = risks.iter().map(|risk| format!("\n• {risk}")).collect();
-        let advice = t("Always start the trainer first.");
+        let advice =
+            t("Always start the trainer before you load the save, and keep a copy of the save.");
         let text = format!("{text}\n{list}\n\n{advice}");
         controls.risks_tip.set(&text, controls.risks.client_rect());
     }

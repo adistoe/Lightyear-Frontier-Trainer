@@ -74,8 +74,6 @@ pub fn choices(section: Section) -> &'static [Choice] {
         Section::Tools => &[
             Choice::Factor(Factor::ToolDamage),
             Choice::Factor(Factor::VacuumRange),
-        ],
-        Section::MechLimits => &[
             Choice::Switch(Switch::ChipSlots),
             Choice::Factor(Factor::MechPower),
         ],
@@ -83,6 +81,9 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Switch(Switch::FreeCosts),
             Choice::Switch(Switch::FreeSeeds),
             Choice::Switch(Switch::FreeDeliveries),
+            Choice::Switch(Switch::BuildingSupport),
+            Choice::Switch(Switch::FarmCenters),
+            Choice::Factor(Factor::StorageCapacity),
         ],
         Section::Machines => &[
             Choice::Switch(Switch::GeneratorFuel),
@@ -101,11 +102,6 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Action(Action::FeedAnimals),
             Choice::Action(Action::GrowAnimals),
             Choice::Action(Action::PetAnimals),
-        ],
-        Section::FarmLimits => &[
-            Choice::Switch(Switch::BuildingSupport),
-            Choice::Switch(Switch::FarmCenters),
-            Choice::Factor(Factor::StorageCapacity),
         ],
         Section::Time => &[
             Choice::Switch(Switch::FreezeTime),

@@ -123,9 +123,8 @@ The pages, and what else is good to know:
 
 ## Risky options
 
-The options under **Risky without the trainer** go beyond the limits of the game. Point at the
-warning sign in front of an option to read what can happen. While one of them is on, a warning in the sidebar
-lists them. Always start the trainer before you load the save, and keep a copy of the save. Otherwise:
+Options with a warning sign go beyond the limits of the game. Point at the sign to read what can happen. While
+one of them is on, a warning in the sidebar lists them. Always start the trainer before you load the save, and keep a copy of the save. Otherwise:
 
 | Option | If you load the save without the trainer or switch the option off |
 |---|---|
@@ -148,7 +147,7 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window without the game for the screenshot:
 
 ```powershell
-$env:PAGE = 1; $env:PINNED = "04"; cargo run --example demo -- <existing folder> 1200 1300 en
+$env:PAGE = 1; $env:PINNED = "04"; cargo run --example demo -- <existing folder> 1200 1250 en
 ```
 
 `PAGE` is the open page and `PINNED` the pinned ones, by their numbers from the top, starting with 0.

@@ -31,6 +31,7 @@ pub enum Action {
     SkipDay,
     TimeOfDay,
     Merchant,
+    CallMerchant,
     Hazard,
     Reveal,
     Uncover,
@@ -45,7 +46,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const COUNT: usize = 22;
+    pub const COUNT: usize = 23;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Repair,
@@ -59,6 +60,7 @@ impl Action {
         Self::SkipDay,
         Self::TimeOfDay,
         Self::Merchant,
+        Self::CallMerchant,
         Self::Hazard,
         Self::Reveal,
         Self::Uncover,
@@ -86,6 +88,7 @@ impl Action {
             Self::SkipDay => "Skip",
             Self::TimeOfDay => "Set time",
             Self::Merchant => "Restock",
+            Self::CallMerchant => "Call",
             Self::Hazard => "Stop",
             Self::Reveal => "Reveal",
             Self::Uncover => "Uncover",
@@ -113,6 +116,7 @@ impl Action {
             Self::SkipDay => "Skip to the next day",
             Self::TimeOfDay => "Time of day",
             Self::Merchant => "Restock the merchant",
+            Self::CallMerchant => "Call the merchant",
             Self::Hazard => "Stop the current hazard",
             Self::Reveal => "Reveal all regions",
             Self::Uncover => "Uncover the whole map",
@@ -132,6 +136,7 @@ impl Action {
         match self {
             Self::Water | Self::Grow | Self::Fertilize | Self::Weather => true,
             Self::SkipDay | Self::TimeOfDay | Self::Merchant | Self::Hazard => true,
+            Self::CallMerchant => true,
             Self::Reveal | Self::Uncover | Self::LayOut | Self::Camera => true,
             Self::FeedAnimals | Self::GrowAnimals | Self::PetAnimals => true,
             Self::Recipes | Self::Chips | Self::Milestone => true,
@@ -255,6 +260,7 @@ impl Ui {
                 }
             }
             Action::Merchant => self.work(Work::Restock, "The merchant has new goods."),
+            Action::CallMerchant => self.call_merchant(),
             Action::Hazard => self.stop_hazard(),
             Action::Reveal => {
                 let question = t(

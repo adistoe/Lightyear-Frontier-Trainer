@@ -12,6 +12,7 @@ pub mod inventory;
 mod limits;
 pub mod map;
 mod memory;
+pub mod merchant;
 pub mod options;
 pub mod seeds;
 mod stability;

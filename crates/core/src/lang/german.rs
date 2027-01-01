@@ -303,6 +303,21 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Restock", "Auffüllen"),
     ("Restock the merchant", "Angebot des Händlers auffüllen"),
     ("The merchant has new goods.", "Der Händler hat neue Ware."),
+    ("Call", "Rufen"),
+    ("Call the merchant", "Händler rufen"),
+    ("The merchant is landing.", "Der Händler landet."),
+    (
+        "Something is on the landing pad. The merchant lands as soon as it is clear.",
+        "Etwas steht auf dem Landeplatz. Der Händler landet, sobald er frei ist.",
+    ),
+    (
+        "The merchant is already here.",
+        "Der Händler ist bereits hier.",
+    ),
+    (
+        "Build a landing pad for the merchant first.",
+        "Baue zuerst einen Landeplatz für den Händler.",
+    ),
     ("Stop", "Beenden"),
     ("Stop the current hazard", "Aktuelle Gefahr beenden"),
     ("The hazard is over.", "Die Gefahr ist vorbei."),

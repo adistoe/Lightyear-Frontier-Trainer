@@ -13,6 +13,7 @@ use super::engine::{Array, Engine, Function, Missing};
 use super::inventory::Game;
 use super::limits::{Lasting, Limits};
 use super::memory::Plain;
+use super::merchant::{self, Answer, Visit};
 use super::stability::SUPPORTED;
 use super::{debug, deliveries, seeds, wear};
 use crate::app::run_on_main_within;
@@ -507,6 +508,8 @@ pub struct Applied {
     storages: HashMap<usize, Slot<i32>>,
     /// By the parts of the mech
     chips: HashMap<usize, Slot<i32>>,
+    /// The merchant that the player has called
+    visit: Option<Visit>,
 }
 
 impl Applied {
@@ -592,6 +595,7 @@ impl Applied {
             ("Drone costs", self.drone_costs.len()),
             ("Faster machines", self.machines.len()),
             ("Hidden displays", self.hidden_hud.iter().len()),
+            ("Called merchants", self.visit.iter().len()),
         ] {
             if count > 0 {
                 lines.push(format!("{name}: {count}"));
@@ -921,6 +925,7 @@ impl Mods {
         // SAFETY: Runs on the main thread.
         run_on_main_within(EDIT_TIMEOUT, || unsafe {
             self.apply_now(&options, applied);
+            merchant::end(self.game.engine(), &mut applied.visit);
             self.leave_free_camera();
         })
         .is_some()
@@ -1094,6 +1099,26 @@ impl Mods {
         })?
     }
 
+    /// Lets the merchant land, `None` if this is not possible.
+    pub fn call_merchant(&self, applied: &mut Applied) -> Option<Answer> {
+        // SAFETY: Runs on the main thread, and the objects were just looked up.
+        let result = run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let controller = self.game.controller().ok_or("controller")?;
+            let mode = self
+                .static_object(self.functions.game_mode, controller)
+                .ok_or("game mode")?;
+            let (engine, visit) = (self.game.engine(), &mut applied.visit);
+            merchant::call(engine, &self.buildings, controller, mode, visit)
+        });
+        match result? {
+            Ok(answer) => Some(answer),
+            Err(missing) => {
+                log!("Merchant: {missing} not found");
+                None
+            }
+        }
+    }
+
     /// Returns whether there is a mech to repair.
     pub fn repair_mech(&self) -> bool {
         // SAFETY: Runs on the main thread, and the mech was just looked up.
@@ -1194,6 +1219,7 @@ impl Mods {
                 self.apply_to_world(controller, mode, state, options, applied);
                 self.apply_to_buildings(controller, options, applied);
                 self.apply_to_drones(state, options, applied);
+                merchant::update(engine, mode, &mut applied.visit);
             }
             Some(World {
                 money: self.read(state + self.offsets.money)?,

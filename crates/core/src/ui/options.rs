@@ -10,6 +10,7 @@ use super::sections::{Page, Section};
 use crate::app::is_in_game;
 use crate::game::actions::Actions;
 use crate::game::map::Map;
+use crate::game::merchant::Answer;
 use crate::game::options::{
     Applied, Effect, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World, lowered_risks,
 };
@@ -116,6 +117,7 @@ pub fn choices(section: Section) -> &'static [Choice] {
         Section::Weather => &[
             Choice::Action(Action::Weather),
             Choice::Action(Action::Hazard),
+            Choice::Action(Action::CallMerchant),
             Choice::Action(Action::Merchant),
         ],
         Section::View => &[
@@ -569,6 +571,22 @@ impl Ui {
     pub fn reset_options(&self) {
         self.change_options(Options::default());
         self.show_options();
+    }
+
+    pub fn call_merchant(&self) {
+        let mods = self.options.mods.get();
+        let answer =
+            mods.and_then(|mods| mods.call_merchant(&mut self.options.applied.borrow_mut()));
+        log!("Merchant: {answer:?}");
+        self.report(t(match answer {
+            Some(Answer::Lands) => "The merchant is landing.",
+            Some(Answer::Blocked) => {
+                "Something is on the landing pad. The merchant lands as soon as it is clear."
+            }
+            Some(Answer::IsHere) => "The merchant is already here.",
+            Some(Answer::NoLandingPad) => "Build a landing pad for the merchant first.",
+            None => "This is not possible right now.",
+        }));
     }
 
     pub fn repair_mech(&self) {

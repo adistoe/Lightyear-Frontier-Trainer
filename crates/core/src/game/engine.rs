@@ -11,6 +11,7 @@ pub type Missing = &'static str;
 
 /// Offsets that are the same in every game with this version of the engine
 mod offset {
+    pub const FLAGS: usize = 0x8;
     pub const CLASS: usize = 0x10;
     pub const NAME: usize = 0x18;
     // Classes
@@ -338,6 +339,18 @@ impl Engine {
                         .is_some_and(|of| self.is_named(of + offset::NAME, class))
             })
             .ok_or(class)
+    }
+
+    /// The objects of a class without its templates. The class itself may come with the save.
+    pub fn find_actors(&self, class: Missing) -> impl Iterator<Item = usize> {
+        const IS_TEMPLATE: u32 = 0x30;
+        self.objects().filter(move |&object| {
+            let flags = self.memory.read::<u32>(object + offset::FLAGS);
+            flags.is_some_and(|flags| flags & IS_TEMPLATE == 0)
+                && self
+                    .class_of(object)
+                    .is_some_and(|of| self.is_named(of + offset::NAME, class))
+        })
     }
 
     /// All objects of the class of this default object, without itself.

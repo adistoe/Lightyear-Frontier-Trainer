@@ -80,7 +80,9 @@ The pages, and what else is good to know:
   - The speed of the day only changes how fast the clock of the game runs.
   - The speed of the game changes everything, including movements and the clock.
   - Set the time of day, or skip to the next day.
-  - Stop the current hazard, or restock the merchant.
+  - Stop the current hazard.
+  - Call the merchant at any time of day, or restock them. You need a landing pad. If you call them outside their
+    visiting hours, they stay until the end of the next regular visit, or until you close the trainer.
   - Choose the weather. It lasts for about one day of the game. The names are those that the game uses
     internally.
   - Set the money.

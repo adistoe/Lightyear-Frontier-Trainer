@@ -37,8 +37,9 @@ The pages, and what else is good to know:
   - Save the place where you are and teleport back to it later. In the mech, the mech comes along; on foot, it
     stays where it is. The teleport follows the rules of the game: not while the mech is docked, in a vault,
     with too much weight, with a large item in your hands or with a trailer.
-  - Teleport to the map: your waypoint and all stamps are in the same list, below your saved places, and start
-    with "Map:". The trainer looks for the ground there. If there is none, it takes you back.
+  - Teleport to the map: your waypoint, those of the other players and all stamps are in the same list, below
+    your saved places, and start with "Map:". The trainer looks for the ground there. If there is none, it takes
+    you back.
   - Teleport with a middle click on the map: switch it on, open the map in the game and click the mouse wheel
     where you want to go. The map closes by itself.
 - **Mech** has the options for your mech:

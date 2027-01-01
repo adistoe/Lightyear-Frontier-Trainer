@@ -16,6 +16,8 @@ use crate::log;
 const EDIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The start of the name of a waypoint. The number of the player follows.
 const WAYPOINT: &str = "CustomPlayerMarker";
+/// Leads from the game to the players
+const GAME_STATE: &str = "GameViewport.World.GameState";
 /// Leads from the game to the marks
 const MARKERS: &str = "GameViewport.World.GameState.BP_MapMarkerComponent";
 /// Leads from the controller to the part of the open menu that shows one of its pages
@@ -32,7 +34,10 @@ pub struct Mark {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MarkKind {
+    /// Of the player at this computer
     Waypoint,
+    /// Of someone who plays along. The name is empty if it is unknown.
+    OtherWaypoint { slot: i32, player: String },
     /// With its name, or with that of its picture
     Stamp(String),
 }
@@ -98,14 +103,14 @@ impl Map {
         })
     }
 
-    /// The waypoint of the player and all stamps. Only reads, so it works on every thread.
+    /// The waypoints of all players, the own one first, and all stamps. Only reads, so it works on every thread.
     pub fn marks(&self) -> Vec<Mark> {
         let engine = self.game.engine();
         let Ok(markers) = engine.follow(self.root, MARKERS) else {
             return Vec::new();
         };
         let mut marks = Vec::new();
-        marks.extend(self.waypoint(markers));
+        marks.extend(self.waypoints(markers).unwrap_or_default());
         let stamps = engine.memory.read::<Array>(markers + self.stamps);
         let stamps = stamps.and_then(|list| engine.items::<Stamp>(list));
         marks.extend(stamps.unwrap_or_default().into_iter().map(|stamp| {
@@ -121,30 +126,59 @@ impl Map {
         marks
     }
 
-    fn waypoint(&self, markers: usize) -> Option<Mark> {
+    fn waypoints(&self, markers: usize) -> Option<Vec<Mark>> {
         let engine = self.game.engine();
-        let controller = self.game.controller()?;
-        let state = engine.follow(controller, "PlayerState").ok()?;
-        let number = engine
-            .property(engine.class_of(state)?, "PlayerSlot")
-            .ok()?;
-        let number = engine.memory.read::<i32>(state + number)?;
+        let own = engine
+            .follow(self.game.controller()?, "PlayerState")
+            .ok()
+            .and_then(|state| self.slot(state))?;
         let list = engine
             .property(engine.class_of(markers)?, "MapMarkers")
             .ok()?;
-        let list = engine
-            .items::<Marker>(engine.memory.read(markers + list)?)?
-            .into_iter();
-        let wanted = format!("{WAYPOINT}{number}");
-        let is_own = |marker: &Marker| {
-            let id = engine.name_text(marker.id);
-            id.is_some_and(|id| id.eq_ignore_ascii_case(&wanted))
-        };
-        let [x, y, _] = list.into_iter().find(is_own)?.position;
-        Some(Mark {
-            kind: MarkKind::Waypoint,
+        let list = engine.items::<Marker>(engine.memory.read(markers + list)?)?;
+        let mut waypoints: Vec<_> = list
+            .into_iter()
+            .filter_map(|marker| {
+                let slot = waypoint_slot(&engine.name_text(marker.id)?)?;
+                Some((slot, marker.position))
+            })
+            .collect();
+        waypoints.sort_by_key(|&(slot, _)| (slot != own, slot));
+        let marks = waypoints.into_iter().map(|(slot, [x, y, _])| Mark {
+            kind: if slot == own {
+                MarkKind::Waypoint
+            } else {
+                let player = self.player_name(slot).unwrap_or_default();
+                MarkKind::OtherWaypoint { slot, player }
+            },
             point: [x, y],
-        })
+        });
+        Some(marks.collect())
+    }
+
+    /// The number of a player in this game.
+    fn slot(&self, player_state: usize) -> Option<i32> {
+        let engine = self.game.engine();
+        let class = engine.class_of(player_state)?;
+        let slot = engine.property(class, "PlayerSlot").ok()?;
+        engine.memory.read(player_state + slot)
+    }
+
+    fn player_name(&self, slot: i32) -> Option<String> {
+        let engine = self.game.engine();
+        let state = engine.follow(self.root, GAME_STATE).ok()?;
+        let players = engine
+            .property(engine.class_of(state)?, "PlayerArray")
+            .ok()?;
+        let players = engine.items::<usize>(engine.memory.read(state + players)?)?;
+        let player = players
+            .into_iter()
+            .find(|&player| self.slot(player) == Some(slot))?;
+        let name = engine
+            .property(engine.class_of(player)?, "PlayerNamePrivate")
+            .ok()?;
+        let name = engine.text(engine.memory.read(player + name)?)?;
+        Some(name.trim().to_owned())
     }
 
     /// Where the mouse points on the map, `None` if the map is not open or the mouse is elsewhere.
@@ -197,6 +231,14 @@ impl Map {
     }
 }
 
+/// The number of the player in the name of a waypoint, `None` for other marks.
+fn waypoint_slot(id: &str) -> Option<i32> {
+    let (start, number) = id.split_at_checked(WAYPOINT.len())?;
+    start
+        .eq_ignore_ascii_case(WAYPOINT)
+        .then(|| number.parse().ok())?
+}
+
 /// The last part of a tag such as "Map.Marker.OreDeposit".
 fn icon_text(tag: &str) -> String {
     spaced(tag.rsplit('.').next().unwrap_or(tag))
@@ -221,6 +263,14 @@ mod tests {
         assert_eq!(icon_text(""), "");
     }
 
+    #[test]
+    fn waypoints_tell_their_player() {
+        assert_eq!(waypoint_slot("CustomPlayerMarker0"), Some(0));
+        assert_eq!(waypoint_slot("customplayermarker12"), Some(12));
+        assert_eq!(waypoint_slot("CustomPlayerMarker"), None);
+        assert_eq!(waypoint_slot("BP_HomeBaseConstruct_C"), None);
+    }
+
     /// Needs the running game with a loaded save. Only reads.
     #[test]
     #[ignore = "needs the running game"]
@@ -228,6 +278,10 @@ mod tests {
         let game = Game::find_running();
         let map = Map::find(game).unwrap();
         println!("{:?}", map.marks());
+        for slot in 0..4 {
+            let name = map.player_name(slot);
+            println!("player {slot}: {:?} characters", name.map(|it| it.len()));
+        }
         let engine = game.engine();
         engine.follow(map.root, MARKERS).unwrap();
         let mech = engine.follow(game.controller().unwrap(), "MechCharacter");

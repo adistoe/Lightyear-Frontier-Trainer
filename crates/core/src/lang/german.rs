@@ -368,6 +368,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ),
     ("Map: {0}", "Karte: {0}"),
     ("Waypoint", "Wegpunkt"),
+    ("Waypoint of {0}", "Wegpunkt von {0}"),
+    ("Waypoint of player {0}", "Wegpunkt von Spieler {0}"),
     ("Stamp", "Stempel"),
     ("Point on the map", "Punkt auf der Karte"),
     (

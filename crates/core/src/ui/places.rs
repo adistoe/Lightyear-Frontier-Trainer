@@ -32,6 +32,10 @@ pub struct Journey {
 fn mark_text(mark: &Mark) -> String {
     let name = match &mark.kind {
         MarkKind::Waypoint => t("Waypoint"),
+        MarkKind::OtherWaypoint { slot, player } if player.is_empty() => {
+            &tf("Waypoint of player {0}", &[&(slot + 1)])
+        }
+        MarkKind::OtherWaypoint { player, .. } => &tf("Waypoint of {0}", &[player]),
         MarkKind::Stamp(name) if name.is_empty() => t("Stamp"),
         MarkKind::Stamp(name) => name,
     };
@@ -385,6 +389,12 @@ mod tests {
         assert_eq!(find_mark(&marks, &stamp(3.0)), Some(2));
         assert_eq!(find_mark(&marks, &stamp(4.0)), Some(1));
         assert_eq!(find_mark(&marks[..1], &stamp(2.0)), None);
+        let other = |slot, x| {
+            let player = "Sam".to_owned();
+            mark(MarkKind::OtherWaypoint { slot, player }, x)
+        };
+        let marks = [mark(MarkKind::Waypoint, 1.0), other(1, 2.0), other(2, 3.0)];
+        assert_eq!(find_mark(&marks, &other(2, 9.0)), Some(2));
     }
 
     #[test]

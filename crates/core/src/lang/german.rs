@@ -455,6 +455,33 @@ pub const TEXTS: &[(&str, &str)] = &[
         "This version of the game does not fit the inventory editor.",
         "Diese Version des Spiels passt nicht zum Inventar-Editor.",
     ),
+    // Before a risky option ends
+    (
+        "The trainer cannot check right now whether this has an effect on your save.",
+        "Der Trainer kann gerade nicht prüfen, ob sich dies auf deinen Spielstand auswirkt.",
+    ),
+    (
+        "Parts of buildings that do not hold on their own: {0}. They can collapse at once or when you load the save.",
+        "Gebäudeteile, die nicht von allein halten: {0}. Sie können sofort einstürzen oder wenn du den Spielstand lädst.",
+    ),
+    (
+        "You have {0} farm centers, but the game only allows {1}. You cannot build any more of them.",
+        "Du hast {0} Farmzentren, das Spiel erlaubt aber nur {1}. Du kannst keine weiteren bauen.",
+    ),
+    (
+        "Chips in additional slots: {0}. They are lost the next time you load the save.",
+        "Chips in zusätzlichen Plätzen: {0}. Sie gehen verloren, wenn du den Spielstand das nächste Mal lädst.",
+    ),
+    (
+        "Your mech needs {0} power, but only {1} would be left. You cannot get into it until you remove parts or chips in the workshop.",
+        "Dein Mech braucht {0} Leistung, es wären aber nur noch {1} übrig. Du kannst erst wieder einsteigen, wenn du in der Werkstatt Teile oder Chips entfernst.",
+    ),
+    (
+        "Storages that would be too full: {0}. They keep their items, but accept nothing until they are below their capacity.",
+        "Lager, die zu voll wären: {0}. Sie behalten ihren Inhalt, nehmen aber nichts an, bis sie unter ihrer Kapazität sind.",
+    ),
+    ("Switch it off anyway?", "Trotzdem ausschalten?"),
+    ("Lower it anyway?", "Trotzdem senken?"),
     // Activity
     ("Activity", "Aktivität"),
     ("Time", "Zeit"),

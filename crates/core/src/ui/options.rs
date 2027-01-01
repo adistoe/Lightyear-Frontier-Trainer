@@ -4,12 +4,15 @@ use std::cell::{Cell, RefCell};
 
 use super::Ui;
 use super::actions::Action;
+use super::dialog::Suggested;
 use super::inventory::parse_count;
 use super::sections::{Page, Section};
 use crate::app::is_in_game;
 use crate::game::actions::Actions;
 use crate::game::map::Map;
-use crate::game::options::{Applied, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World};
+use crate::game::options::{
+    Applied, Effect, Factor, MOST_MONEY, Mods, NORMAL, Options, Switch, World, lowered_risks,
+};
 use crate::game::{deliveries, seeds, wear};
 use crate::lang::{t, tf};
 use crate::log;
@@ -186,6 +189,46 @@ fn store(settings: &Settings, options: &Options) {
             NORMAL => settings.remove(factor.key()),
             percent => settings.set(factor.key(), percent),
         }
+    }
+}
+
+/// What the player should know before an option ends.
+fn effects_text(effects: &[Effect]) -> String {
+    let is_unknown = |effect: &&Effect| matches!(effect, Effect::Unknown(_));
+    let (unknown, known): (Vec<_>, Vec<_>) = effects.iter().partition(is_unknown);
+    let note = "The trainer cannot check right now whether this has an effect on your save.";
+    let note = (!unknown.is_empty()).then(|| t(note).to_owned());
+    let lines = known.into_iter().map(effect_text);
+    let lines: Vec<String> = lines
+        .chain(note)
+        .chain(unknown.into_iter().map(effect_text))
+        .collect();
+    lines.join("\n\n")
+}
+
+fn effect_text(effect: &Effect) -> String {
+    match effect {
+        Effect::Falling(count) => tf(
+            "Parts of buildings that do not hold on their own: {0}. They can collapse at once or when you load the save.",
+            &[count],
+        ),
+        Effect::FarmCenters { built, allowed } => tf(
+            "You have {0} farm centers, but the game only allows {1}. You cannot build any more of them.",
+            &[built, allowed],
+        ),
+        Effect::Chips(count) => tf(
+            "Chips in additional slots: {0}. They are lost the next time you load the save.",
+            &[count],
+        ),
+        Effect::Power { needed, left } => tf(
+            "Your mech needs {0} power, but only {1} would be left. You cannot get into it until you remove parts or chips in the workshop.",
+            &[needed, left],
+        ),
+        Effect::Storages(count) => tf(
+            "Storages that would be too full: {0}. They keep their items, but accept nothing until they are below their capacity.",
+            &[count],
+        ),
+        Effect::Unknown(risk) => t(risk).to_owned(),
     }
 }
 
@@ -394,10 +437,41 @@ impl Ui {
         let mut options = self.options.chosen.get();
         let on = !options.is_on(switch);
         options.set_on(switch, on);
+        let question = t("Switch it off anyway?");
+        if !self.accepts_effects(&options, switch.title(), question) {
+            return;
+        }
         self.change_options(options);
         self.controls.switches[switch as usize].invalidate();
         let text = if on { "{0}: on" } else { "{0}: off" };
         self.report(&tf(text, &[&t(switch.title())]));
+    }
+
+    /// Asks before something in the save goes wrong with these options.
+    fn accepts_effects(&self, options: &Options, title: &str, question: &str) -> bool {
+        let effects = self.effects(options);
+        if effects.is_empty() {
+            return true;
+        }
+        let text = format!("{}\n\n{question}", effects_text(&effects));
+        self.ask(t(title).trim_end_matches(':'), &text, Suggested::No)
+    }
+
+    fn effects(&self, options: &Options) -> Vec<Effect> {
+        let old = self.options.chosen.get();
+        if self.setup.off_screen {
+            let risks = lowered_risks(&old, options).into_iter();
+            return risks.map(Effect::Unknown).collect();
+        }
+        // Without this, no option has done anything.
+        let Some(mods) = self.options.mods.get() else {
+            return Vec::new();
+        };
+        let effects = mods.effects(&old, options, &self.options.applied.borrow());
+        if !effects.is_empty() {
+            log!("Effects: {effects:?}");
+        }
+        effects
     }
 
     /// The options in use that can cause problems without the trainer. For guests, they do nothing.
@@ -437,6 +511,16 @@ impl Ui {
         }
     }
 
+    /// Before the window closes, there is no time for a question.
+    pub fn accept_last_factor(&self) {
+        let needs_question = |factor: Factor| {
+            factor.risk().is_some() && self.controls.factors[factor as usize].has_focus()
+        };
+        if !Factor::ALL.into_iter().any(needs_question) {
+            self.accept_focused_factor();
+        }
+    }
+
     /// Like `accept_factor` for the field with the focus. Returns false if it is another control.
     pub fn accept_focused_factor(&self) -> bool {
         let fields = self.controls.factors;
@@ -454,6 +538,12 @@ impl Ui {
         let mut options = old;
         options.set_percent(factor, percent);
         if options != old {
+            // The field loses the focus to the question, which must not change anything.
+            self.show_factor(factor);
+            let question = t("Lower it anyway?");
+            if !self.accepts_effects(&options, factor.title(), question) {
+                return;
+            }
             self.change_options(options);
             let has_factor =
                 |choice: Choice| matches!(choice, Choice::Factor(other) if other == factor);
@@ -468,6 +558,12 @@ impl Ui {
             ));
         }
         self.show_factor(factor);
+    }
+
+    /// What goes wrong in the save without any options.
+    pub fn effects_of_reset(&self) -> Option<String> {
+        let effects = self.effects(&Options::default());
+        (!effects.is_empty()).then(|| effects_text(&effects))
     }
 
     pub fn reset_options(&self) {
@@ -524,6 +620,22 @@ mod tests {
         store(&settings, &Options::default());
         assert_eq!(load(&settings), Options::default());
         assert_eq!(settings.text(Switch::Water.key()), "");
+    }
+
+    #[test]
+    fn effects_are_described() {
+        let text = effects_text(&[
+            Effect::Unknown("First risk"),
+            Effect::FarmCenters {
+                built: 10,
+                allowed: 2,
+            },
+            Effect::Unknown("Second risk"),
+        ]);
+        let parts: Vec<&str> = text.split("\n\n").collect();
+        assert!(parts[0].contains("10") && parts[0].contains('2'));
+        assert_eq!(parts.len(), 4);
+        assert_eq!(parts[2..], ["First risk", "Second risk"]);
     }
 
     #[test]

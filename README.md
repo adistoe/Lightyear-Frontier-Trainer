@@ -134,6 +134,10 @@ one of them is on, a warning in the sidebar lists them. Always start the trainer
 | Capacity of storages | Storages that are too full keep their items, but accept nothing until they are below their normal capacity. |
 | Unlimited farm centers | You cannot build any more farm centers. |
 
+When you switch one of them off or lower it, the trainer checks your save and only asks if something would go wrong,
+for example if you have more farm centers than the game allows. It also asks if it cannot check, for example because no
+save is loaded. It does not ask when you close or reload the trainer.
+
 ## Build
 
 Needs [Rust](https://rustup.rs) on Windows with the MSVC toolchain and the C++ build tools of Visual Studio:

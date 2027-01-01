@@ -13,5 +13,6 @@ pub mod map;
 mod memory;
 pub mod options;
 pub mod seeds;
+mod stability;
 mod structure;
 pub mod wear;

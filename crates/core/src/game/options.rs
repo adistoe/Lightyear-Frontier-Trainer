@@ -13,6 +13,7 @@ use super::engine::{Array, Engine, Function, Missing};
 use super::inventory::Game;
 use super::limits::{Lasting, Limits};
 use super::memory::Plain;
+use super::stability::SUPPORTED;
 use super::{debug, deliveries, seeds, wear};
 use crate::app::run_on_main_within;
 use crate::log;
@@ -347,6 +348,12 @@ impl Options {
         value * f64::from(self.percent(factor)) / f64::from(NORMAL)
     }
 
+    /// The capacity of an inventory, in grams
+    fn capacity(&self, factor: Factor, normal: i32) -> i32 {
+        let normal = f64::from(normal);
+        self.scaled(factor, normal).min(MOST_CAPACITY.max(normal)) as i32
+    }
+
     fn scaled_f32(&self, factor: Factor) -> impl Fn(f32) -> f32 {
         let options = *self;
         move |value| options.scaled(factor, value.into()) as f32
@@ -383,6 +390,13 @@ impl<T> Slot<T> {
     /// Whether the value differs from what the game wants.
     pub fn is_used(&self) -> bool {
         self.0.is_some()
+    }
+}
+
+impl<T: Copy> Slot<T> {
+    /// What the game wants, if the value differs from it.
+    pub fn original(&self) -> Option<T> {
+        self.0.map(|replaced| replaced.original)
     }
 }
 
@@ -427,13 +441,18 @@ struct Power {
 }
 
 impl Power {
-    /// Returns what must be written now, if anything.
-    fn next(&mut self, object: usize, current: i32, wanted: impl Fn(i32) -> i32) -> Option<i32> {
-        let original = if self.object == object {
+    /// The power without the trainer.
+    fn original_of(&self, object: usize, current: i32) -> i32 {
+        if self.object == object {
             self.original + (current - self.written)
         } else {
             current
-        };
+        }
+    }
+
+    /// Returns what must be written now, if anything.
+    fn next(&mut self, object: usize, current: i32, wanted: impl Fn(i32) -> i32) -> Option<i32> {
+        let original = self.original_of(object, current);
         let written = wanted(original);
         *self = Self {
             object,
@@ -581,6 +600,43 @@ impl Applied {
     }
 }
 
+/// What goes wrong when an option ends that is in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// The number of buildings that do not hold
+    Falling(usize),
+    FarmCenters {
+        built: i32,
+        allowed: i32,
+    },
+    /// The number of chips that are lost
+    Chips(usize),
+    Power {
+        needed: i32,
+        left: i32,
+    },
+    /// The number of storages that are too full
+    Storages(usize),
+    /// It cannot be checked, so this is what can go wrong.
+    Unknown(&'static str),
+}
+
+/// What can go wrong with the options that end or become lower with the new ones.
+pub fn lowered_risks(old: &Options, new: &Options) -> Vec<&'static str> {
+    let switches = Switch::ALL
+        .into_iter()
+        .filter(|&it| is_ending(old, new, it));
+    let factors = Factor::ALL
+        .into_iter()
+        .filter(|&it| new.percent(it) < old.percent(it));
+    let switches = switches.filter_map(Switch::risk);
+    switches.chain(factors.filter_map(Factor::risk)).collect()
+}
+
+fn is_ending(old: &Options, new: &Options, switch: Switch) -> bool {
+    old.is_on(switch) && !new.is_on(switch)
+}
+
 /// What the window shows about the save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct World {
@@ -688,6 +744,8 @@ struct Offsets {
     /// The values of every kind of drone
     drone_stats: usize,
     power: usize,
+    farm_centers: usize,
+    most_farm_centers: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -713,6 +771,9 @@ struct Functions {
     refresh_trailer: Function<()>,
     /// Also tells the other players
     set_power: Function<i32>,
+    /// What the parts and chips of the mech need
+    needed_power: Function<i32>,
+    farm_centers: Function<i32>,
 }
 
 /// Access to what the options change.
@@ -765,6 +826,7 @@ impl Mods {
             "Default__VacuumTool",
             "Default__DroneManager",
         ])?;
+        let [farm_centers] = engine.find_objects(["Default__HomeAreaManager"])?;
         let property = |object, name| {
             let class = engine.class_of(object).ok_or("class")?;
             engine.property(class, name)
@@ -818,6 +880,8 @@ impl Mods {
                 drones: property(state, "DroneManager")?,
                 drone_stats: property(drones, "DroneVariantStats")?,
                 power: property(state, "MaxMechPower")?,
+                farm_centers: property(state, "HomeAreaManager")?,
+                most_farm_centers: property(farm_centers, "MaxHomeAreaAmount")?,
             },
             functions: Functions {
                 game_mode: engine.function(statics, "GetGameMode")?,
@@ -836,6 +900,8 @@ impl Mods {
                 towed_trailer: engine.function(trailers, "FindTrailerConnectedToMech")?,
                 refresh_trailer: engine.function(trailers, "OnRep_FrontBackConnections")?,
                 set_power: engine.function(state, "SetMaxMechPower")?,
+                needed_power: engine.function(mech, "GetTotalPowerCost")?,
+                farm_centers: engine.function(farm_centers, "GetNumHomeAreas")?,
             },
         })
     }
@@ -857,6 +923,161 @@ impl Mods {
             self.leave_free_camera();
         })
         .is_some()
+    }
+
+    /// What goes wrong in the save with the new options instead of the old ones.
+    pub fn effects(&self, old: &Options, new: &Options, applied: &Applied) -> Vec<Effect> {
+        let risks = lowered_risks(old, new);
+        if risks.is_empty() {
+            return Vec::new();
+        }
+        // SAFETY: Runs on the main thread.
+        run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            self.effects_now(old, new, applied)
+        })
+        .flatten()
+        .unwrap_or_else(|| risks.into_iter().map(Effect::Unknown).collect())
+    }
+
+    /// Returns `None` if no save is loaded. Only reads.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread.
+    unsafe fn effects_now(
+        &self,
+        old: &Options,
+        new: &Options,
+        applied: &Applied,
+    ) -> Option<Vec<Effect>> {
+        let engine = self.game.engine();
+        let controller = self.game.controller()?;
+        let mut effects = Vec::new();
+        // SAFETY: The caller guarantees the main thread, and all objects were just looked up.
+        unsafe {
+            let state = self.static_object(self.functions.game_state, controller)?;
+            if self
+                .static_object(self.functions.game_mode, controller)
+                .is_none()
+            {
+                // For guests, these options do nothing.
+                return Some(effects);
+            }
+            let mut add = |risk: Option<&'static str>, effect: Option<Option<Effect>>| {
+                effects.extend(effect.unwrap_or_else(|| risk.map(Effect::Unknown)));
+            };
+            let some =
+                |count: usize, effect: fn(usize) -> Effect| (count > 0).then(|| effect(count));
+            if is_ending(old, new, Switch::BuildingSupport) {
+                let falling = self.supported(controller).and_then(|components| {
+                    self.limits.falling(engine, &components, &applied.lasting)
+                });
+                let effect = falling.map(|count| some(count, Effect::Falling));
+                add(Switch::BuildingSupport.risk(), effect);
+            }
+            if is_ending(old, new, Switch::FarmCenters) {
+                add(Switch::FarmCenters.risk(), self.extra_farm_centers(state));
+            }
+            if is_ending(old, new, Switch::ChipSlots) {
+                let (lasting, chips) = (&applied.lasting, &applied.chips);
+                let count = self.limits.extra_chips(engine, state, lasting, chips);
+                let effect = count.map(|count| some(count, Effect::Chips));
+                add(Switch::ChipSlots.risk(), effect);
+            }
+            let is_lower = |factor| new.percent(factor) < old.percent(factor);
+            if is_lower(Factor::StorageCapacity) {
+                let count = self.full_storages(controller, new, applied);
+                let effect = count.map(|count| some(count, Effect::Storages));
+                add(Factor::StorageCapacity.risk(), effect);
+            }
+            if is_lower(Factor::MechPower) {
+                let effect = self.missing_power(controller, state, new, applied);
+                add(Factor::MechPower.risk(), effect);
+            }
+        }
+        Some(effects)
+    }
+
+    /// The components for the stability of all buildings that have one.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing controller.
+    unsafe fn supported(&self, controller: usize) -> Option<Vec<usize>> {
+        let engine = self.game.engine();
+        // SAFETY: Passed on to the caller.
+        let all = unsafe { self.buildings.all(engine, controller) }?;
+        let found = self.buildings.of_kind(engine, &all, SUPPORTED);
+        let components = found.into_iter();
+        Some(
+            components
+                .filter_map(|(_, [place])| engine.pointer(place))
+                .collect(),
+        )
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing game state.
+    unsafe fn extra_farm_centers(&self, state: usize) -> Option<Option<Effect>> {
+        let offsets = &self.offsets;
+        let manager = self.game.engine().pointer(state + offsets.farm_centers)?;
+        // SAFETY: Passed on to the caller. The manager exists as long as the state.
+        let built = unsafe { self.call(manager, self.functions.farm_centers, 0) }?;
+        let allowed = self.read::<i32>(manager + offsets.most_farm_centers)?;
+        Some((built > allowed).then_some(Effect::FarmCenters { built, allowed }))
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing controller and game state.
+    unsafe fn missing_power(
+        &self,
+        controller: usize,
+        state: usize,
+        options: &Options,
+        applied: &Applied,
+    ) -> Option<Option<Effect>> {
+        let Some(mech) = self.game.engine().pointer(controller + self.offsets.mech) else {
+            return Some(None);
+        };
+        // SAFETY: Passed on to the caller. The mech was just looked up.
+        let needed = unsafe { self.call(mech, self.functions.needed_power, 0) }?;
+        let current = self.read::<i32>(state + self.offsets.power)?;
+        let normal = applied.power.original_of(state, current);
+        let left = options.scaled(Factor::MechPower, normal.into()) as i32;
+        Some((needed > left).then_some(Effect::Power { needed, left }))
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing controller.
+    unsafe fn full_storages(
+        &self,
+        controller: usize,
+        options: &Options,
+        applied: &Applied,
+    ) -> Option<usize> {
+        let engine = self.game.engine();
+        // SAFETY: Passed on to the caller. The buildings were just looked up, and their
+        // inventories exist as long as they do.
+        unsafe {
+            let all = self.buildings.all(engine, controller)?;
+            let mut count = 0;
+            for (_, [place]) in self.buildings.of_kind(engine, &all, STORAGE) {
+                let Some(inventory) = engine.pointer(place) else {
+                    continue;
+                };
+                let original = applied.storages.get(&inventory).and_then(Slot::original);
+                let normal = match original {
+                    Some(grams) => grams,
+                    None => self.game.capacity(inventory)?,
+                };
+                let left = options.capacity(Factor::StorageCapacity, normal);
+                count += usize::from(self.game.weight(inventory)? > left);
+            }
+            Some(count)
+        }
     }
 
     /// Returns the money afterwards, `None` if it cannot be changed.
@@ -1464,11 +1685,7 @@ impl Mods {
         factor: Factor,
         slot: &mut Slot<i32>,
     ) {
-        let wanted = |grams: i32| {
-            let grams = f64::from(grams);
-            let most = MOST_CAPACITY.max(grams);
-            options.scaled(factor, grams).min(most) as i32
-        };
+        let wanted = |grams: i32| options.capacity(factor, grams);
         // SAFETY: Passed on to the caller. The function also updates the display of the game.
         unsafe {
             if let Some(current) = self.game.capacity(inventory)
@@ -1821,6 +2038,16 @@ mod tests {
             println!("player {name}: {:?}", mods.read::<f32>(movement + offset));
         }
         println!("jumps: {:?}", mods.read::<i32>(player + offsets.jumps));
+        let [state] = engine
+            .find_objects(["Default__FarMechGameStateBase"])
+            .unwrap();
+        for state in engine.objects_like(state) {
+            if let Some(manager) = engine.pointer(state + offsets.farm_centers) {
+                let most = mods.read::<i32>(manager + offsets.most_farm_centers);
+                println!("most farm centers: {most:?}");
+                println!("power: {:?}", mods.read::<i32>(state + offsets.power));
+            }
+        }
         let areas = mods.read::<Array>(controller + offsets.home_areas).unwrap();
         println!("areas: {}", !areas.is_empty());
         println!("home: {:?}", mods.read::<u8>(player + offsets.in_home_area));

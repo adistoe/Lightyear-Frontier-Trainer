@@ -8,8 +8,8 @@ use super::engine::{Array, Engine, Function, Missing};
 /// A kind of building by the class it is based on. The game may load it only with a save.
 #[derive(Clone, Copy)]
 pub struct Kind<const N: usize> {
-    class: Missing,
-    properties: [Missing; N],
+    pub class: Missing,
+    pub properties: [Missing; N],
 }
 
 /// With the fuel tank

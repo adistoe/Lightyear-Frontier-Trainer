@@ -276,6 +276,16 @@ impl Game {
         unsafe { self.call(inventory, self.functions.most_weight, 0) }
     }
 
+    /// What an inventory holds, in grams.
+    ///
+    /// # Safety
+    ///
+    /// Only on the main thread, with an existing inventory.
+    pub unsafe fn weight(&self, inventory: usize) -> Option<i32> {
+        // SAFETY: Passed on to the caller.
+        unsafe { self.call(inventory, self.functions.weight, 0) }
+    }
+
     fn stacks(&self, inventory: usize) -> Option<Vec<Stack>> {
         let place = inventory + self.offsets.stacks;
         let stacks = self.engine.set_entries::<ItemStack>(place)?;

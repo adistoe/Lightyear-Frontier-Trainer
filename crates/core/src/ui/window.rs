@@ -520,7 +520,7 @@ impl Ui {
 
     fn shut_down(&self) {
         // Otherwise it would be applied when the field is destroyed.
-        self.accept_focused_factor();
+        self.accept_last_factor();
         self.restore_game();
         if let Some(rect) = self.main.normal_rect() {
             set_window_position(rect.left, rect.top);

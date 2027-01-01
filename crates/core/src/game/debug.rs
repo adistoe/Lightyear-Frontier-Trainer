@@ -50,6 +50,8 @@ impl Component {
             "DiscoverAllRegions",
             "PossessFreeCam",
             "ToggleHUD",
+            "UnlockAllRecipes",
+            "Client_AcquireAllChips",
         ] {
             engine.function::<()>(self.0, name)?;
         }

@@ -448,6 +448,7 @@ impl Controls {
         let money = b.field("", number, MONEY_DIGITS, id::MONEY);
         let set_money = b.button("Set money", id::SET_MONEY);
         create_choices(&mut b, Section::View);
+        create_choices(&mut b, Section::Progress);
         b.section = Some(Section::Items);
         let search = b.field("", 0, 50, id::SEARCH);
         let clear = b.plain_button("×", id::CLEAR);

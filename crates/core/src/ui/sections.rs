@@ -72,7 +72,12 @@ impl Page {
                 Section::Animals,
                 Section::FarmLimits,
             ],
-            Self::World => &[Section::Time, Section::Weather, Section::View],
+            Self::World => &[
+                Section::Time,
+                Section::Weather,
+                Section::View,
+                Section::Progress,
+            ],
             Self::Inventory => &[Section::Items],
             Self::Activity => &[Section::Events],
             Self::Settings => &[Section::Settings],
@@ -113,13 +118,14 @@ pub enum Section {
     Time,
     Weather,
     View,
+    Progress,
     Items,
     Events,
     Settings,
 }
 
 impl Section {
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 19;
 
     /// The title above the card, `None` if that of the page is enough.
     pub fn title(self) -> Option<&'static str> {
@@ -138,6 +144,7 @@ impl Section {
             Self::Weather => Some("Weather and money"),
             Self::View => Some("Map and view"),
             Self::MechLimits | Self::FarmLimits => Some("Risky without the trainer"),
+            Self::Progress => Some("Progress"),
             Self::Items | Self::Events | Self::Settings => None,
         }
     }
@@ -147,6 +154,9 @@ impl Section {
         match self {
             Self::MechLimits | Self::FarmLimits => Some(
                 "These options go beyond the limits of the game and can cause problems if you load the save without the trainer.\n\nAlways start the trainer before you load the save, and keep a copy of the save.",
+            ),
+            Self::Progress => Some(
+                "These buttons change your progress for good. The save then also works without the trainer, but there is no way back. Keep a copy of the save.",
             ),
             _ => None,
         }

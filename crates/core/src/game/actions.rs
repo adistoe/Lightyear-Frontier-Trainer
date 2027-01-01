@@ -120,6 +120,9 @@ pub enum Work {
     SkipDay,
     Restock,
     RevealRegions,
+    UnlockRecipes,
+    /// One of each
+    AddChips,
 }
 
 impl Work {
@@ -331,6 +334,14 @@ struct GetHazard {
     is_active: u8,
 }
 
+/// The next milestone of the deliveries
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct GetMilestone {
+    name: Name,
+    index: i32,
+}
+
 /// A callback without an object and a function
 const NO_CALLBACK: [u32; 4] = [u32::MAX, 0, 0, 0];
 
@@ -345,6 +356,7 @@ struct Offsets {
     crops: usize,
     hazards: usize,
     map: usize,
+    deliveries: usize,
     // Crops
     plants: usize,
 }
@@ -369,6 +381,8 @@ struct Functions {
     active_hazard: Function<GetHazard>,
     stop_hazard: Function<u8>,
     clear_fog: Function<()>,
+    milestone: Function<GetMilestone>,
+    reach_milestone: Function<Name>,
 }
 
 /// Access to what the actions need.
@@ -396,6 +410,7 @@ impl Actions {
             crops,
             hazards,
             map,
+            deliveries,
         ] = engine.find_objects([
             "Default__GameplayStatics",
             "Default__MiscFunctionLibrary",
@@ -405,6 +420,7 @@ impl Actions {
             "Default__CropManager",
             "Default__HazardsManager",
             "Default__WorldMapManager",
+            "Default__DeliverySystem",
         ])?;
         let property = |object, name| {
             let class = engine.class_of(object).ok_or("class")?;
@@ -422,6 +438,7 @@ impl Actions {
                 crops: property(state, "CropManager")?,
                 hazards: property(state, "HazardsManager")?,
                 map: property(state, "WorldMapManager")?,
+                deliveries: property(state, "DeliverySystem")?,
                 plants: property(crops, "SmallPlantTable")?,
             },
             functions: Functions {
@@ -443,6 +460,8 @@ impl Actions {
                 active_hazard: engine.function(hazards, "TryToGetActiveEvent")?,
                 stop_hazard: engine.function(hazards, "StopActiveEvent")?,
                 clear_fog: engine.function(map, "ClearAllFog")?,
+                milestone: engine.function(deliveries, "GetCurrentMilestone")?,
+                reach_milestone: engine.function(deliveries, "ForceUnlockMilestone")?,
             },
         })
     }
@@ -737,6 +756,8 @@ impl Actions {
                 Work::SkipDay => debug.call(engine, "Server_SkipDay", ()),
                 Work::Restock => debug.call(engine, "Server_RestockMerchant", ()),
                 Work::RevealRegions => debug.call(engine, "DiscoverAllRegions", ()),
+                Work::UnlockRecipes => debug.call(engine, "UnlockAllRecipes", ()),
+                Work::AddChips => debug.call(engine, "Client_AcquireAllChips", ()),
             }
         });
         if let Some(Err(missing)) = result {
@@ -775,6 +796,28 @@ impl Actions {
         })
         .flatten()
         .is_some()
+    }
+
+    /// Completes the deliveries up to the next milestone. Returns whether there was one, `None` if
+    /// this is not possible.
+    pub fn reach_milestone(&self) -> Option<bool> {
+        let functions = &self.functions;
+        // SAFETY: Runs on the main thread, and the objects were just looked up.
+        run_on_main_within(EDIT_TIMEOUT, || unsafe {
+            let state = self.host_state(self.game.controller()?)?;
+            let deliveries = self
+                .game
+                .engine()
+                .pointer(state + self.offsets.deliveries)?;
+            let find = || self.call(deliveries, functions.milestone, GetMilestone::default());
+            let next = find()?.name;
+            if next == Name::default() {
+                return Some(false);
+            }
+            self.call(deliveries, functions.reach_milestone, next)?;
+            (find()?.name != next).then_some(true)
+        })
+        .flatten()
     }
 
     /// Lets the player fly the camera, or play again. Returns whether the camera is free now.
@@ -904,6 +947,7 @@ mod tests {
         assert_eq!(offset_of!(FindHit, colors), 0xD8);
         assert_eq!(offset_of!(FindHit, is_hit), 0xFC);
         assert_eq!(size_of::<Field>(), 0x10);
+        assert_eq!(size_of::<GetMilestone>(), 12);
         assert_eq!(offset_of!(GetHazard, is_active), 8);
         assert_eq!(size_of::<FertilizeCrops>(), 16);
         assert_eq!(offset_of!(FertilizeCrops, level), 9);
@@ -1006,6 +1050,7 @@ mod tests {
         println!("displays hidden: {:?}", debug.flag(engine, "HUDDisabled"));
         let state = debug.object(engine, "GameState").unwrap();
         assert!(engine.pointer(state + actions.offsets.map).is_some());
+        assert!(engine.pointer(state + actions.offsets.deliveries).is_some());
         let plants = actions.plants_of(state);
         let plants = plants.unwrap();
         println!(

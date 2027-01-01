@@ -126,6 +126,11 @@ pub fn choices(section: Section) -> &'static [Choice] {
             Choice::Action(Action::Uncover),
             Choice::Action(Action::Reveal),
         ],
+        Section::Progress => &[
+            Choice::Action(Action::Recipes),
+            Choice::Action(Action::Chips),
+            Choice::Action(Action::Milestone),
+        ],
         Section::Items | Section::Events | Section::Settings => &[],
     }
 }

@@ -188,6 +188,52 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Without the trainer, you cannot get into a mech that needs more power than the game allows. You have to remove parts or chips in the workshop first.",
         "Ohne Trainer kannst du nicht in einen Mech einsteigen, der mehr Energie braucht, als das Spiel erlaubt. Du musst dann zuerst in der Werkstatt Teile oder Chips entfernen.",
     ),
+    ("Progress", "Fortschritt"),
+    (
+        "These buttons change your progress for good. The save then also works without the trainer, but there is no way back. Keep a copy of the save.",
+        "Diese Knöpfe ändern deinen Fortschritt dauerhaft. Der Spielstand funktioniert danach auch ohne Trainer, aber es gibt kein Zurück. Behalte eine Kopie des Spielstands.",
+    ),
+    (
+        "This stays in the save and cannot be undone, so make a copy of the save first.",
+        "Das bleibt im Spielstand und lässt sich nicht rückgängig machen. Mach deshalb zuerst eine Kopie des Spielstands.",
+    ),
+    ("Unlock", "Freischalten"),
+    ("Unlock all recipes", "Alle Rezepte freischalten"),
+    (
+        "Unlock all recipes, also those for the parts and chips of the mech? You skip a large part of the game.",
+        "Alle Rezepte freischalten, auch die für die Teile und Chips des Mechs? Du überspringst einen grossen Teil des Spiels.",
+    ),
+    (
+        "All recipes are unlocked.",
+        "Alle Rezepte sind freigeschaltet.",
+    ),
+    ("Get chips", "Chips holen"),
+    ("One of every chip", "Je ein Chip von jeder Art"),
+    (
+        "Add one of every chip for the mech? With each click, you get all of them again.",
+        "Von jedem Chip für den Mech einen hinzufügen? Mit jedem Klick bekommst du nochmals alle.",
+    ),
+    (
+        "You have one more of every chip.",
+        "Du hast von jedem Chip einen mehr.",
+    ),
+    ("Reach", "Erreichen"),
+    (
+        "Next delivery milestone",
+        "Nächster Meilenstein der Lieferungen",
+    ),
+    (
+        "Complete all deliveries up to the next milestone? You also get the rewards.",
+        "Alle Lieferungen bis zum nächsten Meilenstein abschliessen? Du bekommst auch die Belohnungen.",
+    ),
+    (
+        "The next milestone is reached.",
+        "Der nächste Meilenstein ist erreicht.",
+    ),
+    (
+        "There are no more milestones.",
+        "Es gibt keine weiteren Meilensteine.",
+    ),
     // Actions
     ("Repair", "Reparieren"),
     ("Set upright", "Aufrichten"),

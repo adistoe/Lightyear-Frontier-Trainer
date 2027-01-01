@@ -39,10 +39,13 @@ pub enum Action {
     PetAnimals,
     LayOut,
     Camera,
+    Recipes,
+    Chips,
+    Milestone,
 }
 
 impl Action {
-    pub const COUNT: usize = 19;
+    pub const COUNT: usize = 22;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Repair,
@@ -64,6 +67,9 @@ impl Action {
         Self::PetAnimals,
         Self::LayOut,
         Self::Camera,
+        Self::Recipes,
+        Self::Chips,
+        Self::Milestone,
     ];
 
     /// The text of the button. The title stands in front of it.
@@ -88,6 +94,9 @@ impl Action {
             Self::PetAnimals => "Pet",
             Self::LayOut => "Lay out",
             Self::Camera => "On / off",
+            Self::Recipes => "Unlock",
+            Self::Chips => "Get chips",
+            Self::Milestone => "Reach",
         }
     }
 
@@ -112,6 +121,9 @@ impl Action {
             Self::PetAnimals => "Pet all animals",
             Self::LayOut => "Field in front of you",
             Self::Camera => "Free camera",
+            Self::Recipes => "Unlock all recipes",
+            Self::Chips => "One of every chip",
+            Self::Milestone => "Next delivery milestone",
         }
     }
 
@@ -122,6 +134,7 @@ impl Action {
             Self::SkipDay | Self::TimeOfDay | Self::Merchant | Self::Hazard => true,
             Self::Reveal | Self::Uncover | Self::LayOut | Self::Camera => true,
             Self::FeedAnimals | Self::GrowAnimals | Self::PetAnimals => true,
+            Self::Recipes | Self::Chips | Self::Milestone => true,
             Self::Repair | Self::Upright | Self::Clean | Self::Coziness => false,
         }
     }
@@ -261,8 +274,45 @@ impl Ui {
             Action::PetAnimals => self.work(Work::PetAnimals, "The game pets all animals."),
             Action::LayOut => self.lay_out(),
             Action::Camera => self.switch_camera(),
+            Action::Recipes => {
+                let question = "Unlock all recipes, also those for the parts and chips of the mech? You skip a large part of the game.";
+                if self.is_sure(action, question) {
+                    self.work(Work::UnlockRecipes, "All recipes are unlocked.");
+                }
+            }
+            Action::Chips => {
+                let question = "Add one of every chip for the mech? With each click, you get all of them again.";
+                if self.is_sure(action, question) {
+                    self.work(Work::AddChips, "You have one more of every chip.");
+                }
+            }
+            Action::Milestone => self.reach_milestone(),
             Action::Weather => self.set_weather(),
         }
+    }
+
+    /// Asks before something changes the progress for good.
+    fn is_sure(&self, action: Action, question: &str) -> bool {
+        let advice =
+            t("This stays in the save and cannot be undone, so make a copy of the save first.");
+        let question = format!("{}\n\n{advice}", t(question));
+        self.ask(t(action.title()), &question, Suggested::No)
+    }
+
+    fn reach_milestone(&self) {
+        let question =
+            "Complete all deliveries up to the next milestone? You also get the rewards.";
+        if !self.is_sure(Action::Milestone, question) {
+            return;
+        }
+        let actions = self.actions.game.get();
+        let result = actions.and_then(|actions| actions.reach_milestone());
+        log!("Milestone: {result:?}");
+        self.report(t(match result {
+            Some(true) => "The next milestone is reached.",
+            Some(false) => "There are no more milestones.",
+            None => "This is not possible right now.",
+        }));
     }
 
     /// Reports the text if the game does the work.

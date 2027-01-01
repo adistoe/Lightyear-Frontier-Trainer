@@ -8,6 +8,7 @@ pub mod diagnostics;
 pub mod engine;
 mod hooks;
 pub mod inventory;
+mod limits;
 pub mod map;
 mod memory;
 pub mod options;

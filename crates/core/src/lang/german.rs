@@ -154,6 +154,40 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Speed of machines:", "Tempo der Maschinen:"),
     ("Damage of the spike saw:", "Schaden der Stachelsäge:"),
     ("Range of the vacuum:", "Reichweite des Saugers:"),
+    ("Risky without the trainer", "Riskant ohne Trainer"),
+    (
+        "These options go beyond the limits of the game and can cause problems if you load the save without the trainer.\n\nAlways start the trainer before you load the save, and keep a copy of the save.",
+        "Diese Optionen gehen über die Grenzen des Spiels hinaus und können Probleme verursachen, wenn du den Spielstand ohne Trainer lädst.\n\nStarte den Trainer immer, bevor du den Spielstand lädst, und behalte eine Kopie des Spielstands.",
+    ),
+    (
+        "Always start the trainer before you load the save, and keep a copy of the save.\n\nSwitch it on?",
+        "Starte den Trainer immer, bevor du den Spielstand lädst, und behalte eine Kopie des Spielstands.\n\nEinschalten?",
+    ),
+    ("Buildings do not collapse", "Gebäude stürzen nicht ein"),
+    (
+        "Buildings that reach too far can collapse as soon as you switch this off, close the trainer or load the save without it.",
+        "Gebäude, die zu weit hinausragen, können einstürzen, sobald du dies ausschaltest, den Trainer schliesst oder den Spielstand ohne ihn lädst.",
+    ),
+    ("Unlimited farm centers", "Unbegrenzt viele Farmzentren"),
+    (
+        "The game is not made for more farm centers than it allows. Without the trainer, you cannot build any more of them.",
+        "Das Spiel ist nicht für mehr Farmzentren gemacht, als es erlaubt. Ohne Trainer kannst du keine weiteren bauen.",
+    ),
+    ("8 chip slots on every part", "8 Chip-Plätze an jedem Teil"),
+    (
+        "If you load the save without the trainer or with this switched off, all chips in the additional slots are lost.",
+        "Wenn du den Spielstand ohne Trainer lädst oder während dies ausgeschaltet ist, gehen alle Chips in den zusätzlichen Plätzen verloren.",
+    ),
+    ("Capacity of storages:", "Kapazität der Lager:"),
+    (
+        "Without the trainer, storages that are too full keep their items, but accept nothing until they are below their normal capacity.",
+        "Ohne Trainer behalten zu volle Lager ihre Gegenstände, nehmen aber nichts mehr an, bis sie unter ihrer normalen Kapazität sind.",
+    ),
+    ("Power of the mech:", "Energie des Mechs:"),
+    (
+        "Without the trainer, you cannot get into a mech that needs more power than the game allows. You have to remove parts or chips in the workshop first.",
+        "Ohne Trainer kannst du nicht in einen Mech einsteigen, der mehr Energie braucht, als das Spiel erlaubt. Du musst dann zuerst in der Werkstatt Teile oder Chips entfernen.",
+    ),
     // Actions
     ("Repair", "Reparieren"),
     ("Set upright", "Aufrichten"),

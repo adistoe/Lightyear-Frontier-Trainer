@@ -112,6 +112,8 @@ pub struct Controls {
     pub heads: [Window; Page::COUNT],
     /// The titles above the cards
     pub titles: [Option<Window>; Section::COUNT],
+    /// The explanations next to them
+    pub title_hints: [Option<Window>; Section::COUNT],
     pub language_label: Window,
     pub language: Combo,
     pub reset_label: Window,
@@ -364,7 +366,7 @@ impl Controls {
             let head = b.text("", SS_OWNERDRAW);
             b.translated(head, page.title())
         });
-        let mut titles = [None; Section::COUNT];
+        let (mut titles, mut title_hints) = ([None; Section::COUNT], [None; Section::COUNT]);
         let none = Window(null_mut());
         let mut switches = [none; Switch::COUNT];
         let mut factor_labels = [none; Factor::COUNT];
@@ -376,6 +378,10 @@ impl Controls {
         let mut create_choices = |b: &mut Builder, section| {
             b.section = Some(section);
             titles[section as usize] = section.title().map(|title| b.title(title));
+            title_hints[section as usize] = section.hint().map(|hint| {
+                let hint = b.hint(hint);
+                b.on_background(hint)
+            });
             if section == Section::Field {
                 field_size_label = b.label("Columns and rows");
                 field_size = [(); 2].map(|()| {
@@ -424,11 +430,13 @@ impl Controls {
             Section::Supplies,
             Section::Driving,
             Section::Tools,
+            Section::MechLimits,
             Section::Costs,
             Section::Machines,
             Section::Crops,
             Section::Field,
             Section::Animals,
+            Section::FarmLimits,
             Section::Time,
             Section::Weather,
         ] {
@@ -472,6 +480,7 @@ impl Controls {
             nav_tips,
             heads,
             titles,
+            title_hints,
             language_label,
             language,
             reset_label,

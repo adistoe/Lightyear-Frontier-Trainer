@@ -32,6 +32,12 @@ pub const MACHINE: Kind<3> = Kind {
     ],
 };
 
+/// With its inventory
+pub const STORAGE: Kind<1> = Kind {
+    class: "BP_StorageConstruct_C",
+    properties: ["Input"],
+};
+
 #[repr(C)]
 struct GetActors {
     context: usize,
@@ -134,16 +140,21 @@ mod tests {
         let game = Game::find_running();
         let engine = game.engine();
         let buildings = Buildings::find(engine).unwrap();
-        let [generator, station, machine, foundation] = engine
+        let [generator, station, machine, foundation, storage] = engine
             .find_objects([
                 "Default__BP_EnergyGeneratorPARENTConstruct_C",
                 "Default__BP_DroneStationConstruct_C",
                 "Default__BP_ConversionConstruct_C",
                 "Default__BP_FoundationParent_C",
+                "Default__BP_StorageConstruct_C",
             ])
             .unwrap();
         let class = |object| engine.class_of(object).unwrap();
-        for (object, kind) in [(generator, GENERATOR), (station, DRONE_STATION)] {
+        for (object, kind) in [
+            (generator, GENERATOR),
+            (station, DRONE_STATION),
+            (storage, STORAGE),
+        ] {
             let [tank] = buildings.places(engine, class(object), kind).unwrap();
             println!("{} at {tank:#x}", kind.properties[0]);
             assert_eq!(buildings.places(engine, class(foundation), kind), None);

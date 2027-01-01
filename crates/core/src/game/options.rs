@@ -8,9 +8,10 @@ use std::fmt::Display;
 use std::mem::offset_of;
 use std::time::Duration;
 
-use super::buildings::{Buildings, DRONE_STATION, GENERATOR, MACHINE};
+use super::buildings::{Buildings, DRONE_STATION, GENERATOR, MACHINE, STORAGE};
 use super::engine::{Array, Engine, Function, Missing};
 use super::inventory::Game;
+use super::limits::{Lasting, Limits};
 use super::memory::Plain;
 use super::{debug, deliveries, seeds, wear};
 use crate::app::run_on_main_within;
@@ -57,10 +58,13 @@ pub enum Switch {
     Stamina,
     DroneSupplies,
     HideHud,
+    BuildingSupport,
+    FarmCenters,
+    ChipSlots,
 }
 
 impl Switch {
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 24;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::Jetpack,
@@ -84,6 +88,9 @@ impl Switch {
         Self::Stamina,
         Self::DroneSupplies,
         Self::HideHud,
+        Self::BuildingSupport,
+        Self::FarmCenters,
+        Self::ChipSlots,
     ];
 
     pub fn title(self) -> &'static str {
@@ -109,6 +116,25 @@ impl Switch {
             Self::Stamina => "Unlimited stamina",
             Self::DroneSupplies => "Unlimited fuel and water for drones",
             Self::HideHud => "Hide the displays of the game",
+            Self::BuildingSupport => "Buildings do not collapse",
+            Self::FarmCenters => "Unlimited farm centers",
+            Self::ChipSlots => "8 chip slots on every part",
+        }
+    }
+
+    /// What can go wrong in the save without the trainer, `None` if nothing can.
+    pub fn risk(self) -> Option<&'static str> {
+        match self {
+            Self::BuildingSupport => Some(
+                "Buildings that reach too far can collapse as soon as you switch this off, close the trainer or load the save without it.",
+            ),
+            Self::FarmCenters => Some(
+                "The game is not made for more farm centers than it allows. Without the trainer, you cannot build any more of them.",
+            ),
+            Self::ChipSlots => Some(
+                "If you load the save without the trainer or with this switched off, all chips in the additional slots are lost.",
+            ),
+            _ => None,
         }
     }
 
@@ -118,7 +144,8 @@ impl Switch {
         match self {
             Self::FreezeTime | Self::PlayerGod | Self::MechGod | Self::GeneratorFuel => true,
             Self::FreeCosts | Self::FreeSeeds | Self::FreeDeliveries | Self::ToolWear => true,
-            Self::DroneSupplies => true,
+            Self::DroneSupplies | Self::BuildingSupport => true,
+            Self::FarmCenters | Self::ChipSlots => true,
             Self::Jetpack | Self::Jumps | Self::Teleport | Self::MapTeleport => false,
             Self::Fuel | Self::Thrusters | Self::Water | Self::Boost => false,
             Self::Stability | Self::Towing | Self::Stamina | Self::HideHud => false,
@@ -149,6 +176,9 @@ impl Switch {
             Self::Stamina => "UnlimitedStamina",
             Self::DroneSupplies => "UnlimitedDroneSupplies",
             Self::HideHud => "HideHud",
+            Self::BuildingSupport => "BuildingSupport",
+            Self::FarmCenters => "UnlimitedFarmCenters",
+            Self::ChipSlots => "MoreChipSlots",
         }
     }
 }
@@ -167,13 +197,15 @@ pub enum Factor {
     MachineSpeed,
     ToolDamage,
     VacuumRange,
+    StorageCapacity,
+    MechPower,
 }
 
 /// Leaves a value as it is
 pub const NORMAL: i32 = 100;
 
 impl Factor {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 13;
     /// By their numbers
     pub const ALL: [Self; Self::COUNT] = [
         Self::PlayerSpeed,
@@ -187,6 +219,8 @@ impl Factor {
         Self::MachineSpeed,
         Self::ToolDamage,
         Self::VacuumRange,
+        Self::StorageCapacity,
+        Self::MechPower,
     ];
 
     pub fn title(self) -> &'static str {
@@ -201,6 +235,21 @@ impl Factor {
             Self::MachineSpeed => "Speed of machines:",
             Self::ToolDamage => "Damage of the spike saw:",
             Self::VacuumRange => "Range of the vacuum:",
+            Self::StorageCapacity => "Capacity of storages:",
+            Self::MechPower => "Power of the mech:",
+        }
+    }
+
+    /// What can go wrong in the save without the trainer, `None` if nothing can.
+    pub fn risk(self) -> Option<&'static str> {
+        match self {
+            Self::StorageCapacity => Some(
+                "Without the trainer, storages that are too full keep their items, but accept nothing until they are below their normal capacity.",
+            ),
+            Self::MechPower => Some(
+                "Without the trainer, you cannot get into a mech that needs more power than the game allows. You have to remove parts or chips in the workshop first.",
+            ),
+            _ => None,
         }
     }
 
@@ -210,6 +259,7 @@ impl Factor {
         match self {
             Self::DaySpeed | Self::GameSpeed | Self::CropYield | Self::ResourceYield => true,
             Self::MachineSpeed | Self::ToolDamage | Self::VacuumRange => true,
+            Self::StorageCapacity | Self::MechPower => true,
             Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::Capacity => false,
         }
     }
@@ -228,6 +278,8 @@ impl Factor {
             Self::MachineSpeed => "MachineSpeed",
             Self::ToolDamage => "ToolDamage",
             Self::VacuumRange => "VacuumRange",
+            Self::StorageCapacity => "StorageCapacity",
+            Self::MechPower => "MechPower",
         }
     }
 
@@ -237,7 +289,8 @@ impl Factor {
             Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::GameSpeed => (10, 1000),
             Self::CropYield | Self::ResourceYield => (NORMAL, 10_000),
             Self::MachineSpeed | Self::ToolDamage => (NORMAL, 10_000),
-            Self::VacuumRange => (NORMAL, 1000),
+            Self::VacuumRange | Self::MechPower => (NORMAL, 1000),
+            Self::StorageCapacity => (NORMAL, 10_000),
             Self::Capacity => (NORMAL, 100_000),
             Self::DaySpeed => (10, 2000),
         }
@@ -247,7 +300,8 @@ impl Factor {
     pub fn step(self) -> i32 {
         match self {
             Self::Capacity | Self::CropYield | Self::ResourceYield => 100,
-            Self::MachineSpeed | Self::ToolDamage => 100,
+            Self::MachineSpeed | Self::ToolDamage | Self::StorageCapacity => 100,
+            Self::MechPower => 50,
             _ => 10,
         }
     }
@@ -317,11 +371,18 @@ struct Replaced<T> {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Slot<T>(Option<Replaced<T>>);
+pub struct Slot<T>(Option<Replaced<T>>);
 
 impl<T> Default for Slot<T> {
     fn default() -> Self {
         Self(None)
+    }
+}
+
+impl<T> Slot<T> {
+    /// Whether the value differs from what the game wants.
+    pub fn is_used(&self) -> bool {
+        self.0.is_some()
     }
 }
 
@@ -353,6 +414,33 @@ impl<T: Copy + PartialEq> Slot<T> {
             before: before.or(Some(current)),
         });
         Some(target)
+    }
+}
+
+/// The power for the parts of the mech. Rewards add to it, so they count for the original too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Power {
+    /// The game state
+    object: usize,
+    original: i32,
+    written: i32,
+}
+
+impl Power {
+    /// Returns what must be written now, if anything.
+    fn next(&mut self, object: usize, current: i32, wanted: impl Fn(i32) -> i32) -> Option<i32> {
+        let original = if self.object == object {
+            self.original + (current - self.written)
+        } else {
+            current
+        };
+        let written = wanted(original);
+        *self = Self {
+            object,
+            original,
+            written,
+        };
+        (written != current).then_some(written)
     }
 }
 
@@ -392,9 +480,24 @@ pub struct Applied {
     vacuums: HashMap<usize, [Slot<f32>; VACUUM_RANGES.len()]>,
     /// The player whose displays are hidden
     hidden_hud: Option<usize>,
+    lasting: Lasting,
+    farm_centers: Slot<u8>,
+    power: Power,
+    /// By the inventories of the storages
+    storages: HashMap<usize, Slot<i32>>,
+    /// By the parts of the mech
+    chips: HashMap<usize, Slot<i32>>,
 }
 
 impl Applied {
+    /// The objects of the save are gone.
+    fn forget_save(&mut self) {
+        *self = Self {
+            lasting: std::mem::take(&mut self.lasting),
+            ..Self::default()
+        };
+    }
+
     /// The replaced values with what the game wants and what was written.
     pub fn describe(&self) -> Vec<String> {
         fn add<T: Display>(lines: &mut Vec<String>, name: &str, slot: &Slot<T>) {
@@ -448,7 +551,22 @@ impl Applied {
                 add(&mut lines, &format!("Tool {name}"), slot);
             }
         }
+        add(&mut lines, "Loss of stability", &self.lasting.loss);
+        add(&mut lines, "Collapses at once", &self.lasting.collapses);
+        add(&mut lines, "Farm centers", &self.farm_centers);
+        let Power {
+            original, written, ..
+        } = self.power;
+        if original != written {
+            lines.push(format!("Mech power: {original} -> {written}"));
+        }
         for (name, count) in [
+            ("Larger storages", self.storages.len()),
+            ("Parts with more chips", self.chips.len()),
+            (
+                "Kinds of parts with more chips",
+                self.lasting.table_chips.len(),
+            ),
             ("Endless generators", self.generators.len()),
             ("Endless drone stations", self.stations.len()),
             ("Drone costs", self.drone_costs.len()),
@@ -569,6 +687,7 @@ struct Offsets {
     drones: usize,
     /// The values of every kind of drone
     drone_stats: usize,
+    power: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -592,6 +711,8 @@ struct Functions {
     towed_trailer: Function<GetObject>,
     /// Calculates again how much the trailer slows down the mech
     refresh_trailer: Function<()>,
+    /// Also tells the other players
+    set_power: Function<i32>,
 }
 
 /// Access to what the options change.
@@ -604,6 +725,7 @@ pub struct Mods {
     /// The class of the leg modules that can fly
     flight_class: usize,
     buildings: Buildings,
+    limits: Limits,
     /// The default objects of these tools
     saw: usize,
     vacuum: usize,
@@ -653,6 +775,7 @@ impl Mods {
             trailers,
             flight_class: engine.class_of(legs).ok_or("class")?,
             buildings: Buildings::find(engine)?,
+            limits: Limits::find(engine, state)?,
             saw,
             vacuum,
             offsets: Offsets {
@@ -694,6 +817,7 @@ impl Mods {
                 free_costs: property(state, "bDebugAreCostsFree")?,
                 drones: property(state, "DroneManager")?,
                 drone_stats: property(drones, "DroneVariantStats")?,
+                power: property(state, "MaxMechPower")?,
             },
             functions: Functions {
                 game_mode: engine.function(statics, "GetGameMode")?,
@@ -711,6 +835,7 @@ impl Mods {
                 leg_module: engine.function(mech, "GetEquippedLegModule")?,
                 towed_trailer: engine.function(trailers, "FindTrailerConnectedToMech")?,
                 refresh_trailer: engine.function(trailers, "OnRep_FrontBackConnections")?,
+                set_power: engine.function(state, "SetMaxMechPower")?,
             },
         })
     }
@@ -774,11 +899,8 @@ impl Mods {
         address: usize,
         wanted: impl Fn(T) -> T,
     ) -> bool {
-        let next = self
-            .read(address)
-            .and_then(|current| slot.next(address, current, wanted));
-        // SAFETY: The caller guarantees the place and the type.
-        next.is_some_and(|value| unsafe { self.game.engine().memory.write(address, value) })
+        // SAFETY: Passed on to the caller.
+        unsafe { replace(self.game.engine(), slot, address, wanted) }
     }
 
     /// # Safety
@@ -806,8 +928,9 @@ impl Mods {
     unsafe fn apply_now(&self, options: &Options, applied: &mut Applied) -> Option<World> {
         let engine = self.game.engine();
         let Some(controller) = self.game.controller() else {
-            // The objects of the save are gone.
-            *applied = Applied::default();
+            applied.forget_save();
+            // SAFETY: Passed on to the caller.
+            unsafe { self.limits.apply(engine, options, &mut applied.lasting) };
             return None;
         };
         // SAFETY: The caller guarantees the main thread, and all objects were just looked up.
@@ -836,7 +959,18 @@ impl Mods {
             deliveries::set_free(is_on(Switch::FreeDeliveries));
             wear::set_off(is_on(Switch::ToolWear));
             let state = self.static_object(self.functions.game_state, controller)?;
+            // For guests, the host decides.
+            let own = if mode.is_some() {
+                *options
+            } else {
+                Options::default()
+            };
+            self.limits.apply(engine, &own, &mut applied.lasting);
             if let Some(mode) = mode {
+                self.limits
+                    .apply_to_parts(engine, state, options, &mut applied.chips);
+                self.apply_to_power(state, options, applied);
+                self.apply_to_farm_centers(controller, options, applied);
                 self.apply_to_world(controller, mode, state, options, applied);
                 self.apply_to_buildings(controller, options, applied);
                 self.apply_to_drones(state, options, applied);
@@ -942,7 +1076,12 @@ impl Mods {
                 }
             }
             if let Some(inventory) = engine.pointer(mech + offsets.inventory) {
-                self.apply_to_inventory(inventory, options, applied);
+                self.apply_to_inventory(
+                    inventory,
+                    options,
+                    Factor::Capacity,
+                    &mut applied.capacity,
+                );
             }
             self.apply_to_legs(mech, options, applied);
             self.apply_to_towing(mech, options, applied);
@@ -1067,7 +1206,9 @@ impl Mods {
         let has_generators = has_fuel || !applied.generators.is_empty();
         let has_stations = has_water || !applied.stations.is_empty();
         let has_machines = is_faster || !applied.machines.is_empty();
-        if !(has_generators || has_stations || has_machines) {
+        let is_larger = options.percent(Factor::StorageCapacity) != NORMAL;
+        let has_storages = is_larger || !applied.storages.is_empty();
+        if !(has_generators || has_stations || has_machines || has_storages) {
             return;
         }
         // SAFETY: The caller guarantees the thread and the object; the buildings were just looked
@@ -1096,6 +1237,59 @@ impl Mods {
             if has_machines {
                 let machines = self.buildings.of_kind(engine, &all, MACHINE);
                 self.apply_to_machines(&machines, options, applied);
+            }
+            if has_storages {
+                let storages = self.buildings.of_kind(engine, &all, STORAGE);
+                let mut known = std::mem::take(&mut applied.storages);
+                for (_, [place]) in storages {
+                    if let Some(inventory) = engine.pointer(place) {
+                        let mut slot = known.remove(&inventory).unwrap_or_default();
+                        let factor = Factor::StorageCapacity;
+                        self.apply_to_inventory(inventory, options, factor, &mut slot);
+                        if slot.is_used() {
+                            applied.storages.insert(inventory, slot);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing game state.
+    unsafe fn apply_to_power(&self, state: usize, options: &Options, applied: &mut Applied) {
+        let wanted = |power: i32| options.scaled(Factor::MechPower, power.into()) as i32;
+        if let Some(current) = self.read::<i32>(state + self.offsets.power)
+            && let Some(power) = applied.power.next(state, current, wanted)
+        {
+            // SAFETY: Passed on to the caller. The function also updates the displays of the game.
+            unsafe { self.call(state, self.functions.set_power, power) };
+        }
+    }
+
+    /// # Safety
+    ///
+    /// Only on the main thread, with the existing controller.
+    unsafe fn apply_to_farm_centers(
+        &self,
+        controller: usize,
+        options: &Options,
+        applied: &mut Applied,
+    ) {
+        let is_unlimited = options.is_on(Switch::FarmCenters);
+        if !is_unlimited && !applied.farm_centers.is_used() {
+            return;
+        }
+        let engine = self.game.engine();
+        let place = debug::component(engine, controller)
+            .and_then(|component| component.place(engine, "UnlimitedBases"));
+        if let Ok(place) = place {
+            // SAFETY: Passed on to the caller. The game only reads this when it counts them.
+            unsafe {
+                self.replace(&mut applied.farm_centers, place, |value| {
+                    if is_unlimited { 1 } else { value }
+                });
             }
         }
     }
@@ -1267,17 +1461,18 @@ impl Mods {
         &self,
         inventory: usize,
         options: &Options,
-        applied: &mut Applied,
+        factor: Factor,
+        slot: &mut Slot<i32>,
     ) {
         let wanted = |grams: i32| {
             let grams = f64::from(grams);
             let most = MOST_CAPACITY.max(grams);
-            options.scaled(Factor::Capacity, grams).min(most) as i32
+            options.scaled(factor, grams).min(most) as i32
         };
         // SAFETY: Passed on to the caller. The function also updates the display of the game.
         unsafe {
             if let Some(current) = self.game.capacity(inventory)
-                && let Some(grams) = applied.capacity.next(inventory, current, wanted)
+                && let Some(grams) = slot.next(inventory, current, wanted)
             {
                 self.call(inventory, self.functions.set_capacity, grams);
             }
@@ -1391,6 +1586,25 @@ struct DroneStats {
 // SAFETY: Only numbers.
 unsafe impl Plain for DroneStats {}
 
+/// Replaces a value of an object. Returns whether it has changed.
+///
+/// # Safety
+///
+/// Only on the main thread, with the place of a value of this type in an existing object.
+pub unsafe fn replace<T: Plain + PartialEq>(
+    engine: &Engine,
+    slot: &mut Slot<T>,
+    address: usize,
+    wanted: impl Fn(T) -> T,
+) -> bool {
+    let next = engine
+        .memory
+        .read(address)
+        .and_then(|current| slot.next(address, current, wanted));
+    // SAFETY: The caller guarantees the place and the type.
+    next.is_some_and(|value| unsafe { engine.memory.write(address, value) })
+}
+
 /// Without damage in god mode, otherwise as the game wants it.
 fn damage_scale(is_god: bool) -> impl Fn(f32) -> f32 {
     move |scale| if is_god { 0.0 } else { scale }
@@ -1447,6 +1661,29 @@ mod tests {
         assert_eq!(slot.next(OBJECT, 20, times(5)), Some(50));
         assert_eq!(slot.next(OBJECT, 50, times(5)), None);
         assert_eq!(slot.next(OBJECT, 50, times(1)), Some(10));
+    }
+
+    #[test]
+    fn rewards_add_to_the_power() {
+        let mut power = Power::default();
+        assert_eq!(power.next(OBJECT, 42, times(1)), None);
+        assert_eq!(power.next(OBJECT, 42, times(2)), Some(84));
+        assert_eq!(power.next(OBJECT, 84, times(2)), None);
+        // The game adds 3.
+        assert_eq!(power.next(OBJECT, 87, times(2)), Some(90));
+        assert_eq!(power.next(OBJECT, 90, times(1)), Some(45));
+        assert_eq!(power.next(OBJECT, 45, times(1)), None);
+        // Another save
+        assert_eq!(power.next(OBJECT + 8, 4, times(2)), Some(8));
+    }
+
+    #[test]
+    fn some_changes_outlast_the_save() {
+        let mut applied = Applied::default();
+        applied.jumps.next(OBJECT, 2, times(3));
+        applied.lasting.collapses.next(OBJECT, 2, times(0));
+        applied.forget_save();
+        assert_eq!(applied.describe(), ["Collapses at once: 2 -> 0"]);
     }
 
     #[test]
@@ -1525,7 +1762,10 @@ mod tests {
                 Switch::FreeDeliveries,
                 Switch::ToolWear,
                 Switch::GeneratorFuel,
-                Switch::DroneSupplies
+                Switch::DroneSupplies,
+                Switch::BuildingSupport,
+                Switch::FarmCenters,
+                Switch::ChipSlots
             ]
         );
         let factors = Factor::ALL.into_iter().filter(|it| it.is_host_only());
@@ -1538,7 +1778,9 @@ mod tests {
                 Factor::ResourceYield,
                 Factor::MachineSpeed,
                 Factor::ToolDamage,
-                Factor::VacuumRange
+                Factor::VacuumRange,
+                Factor::StorageCapacity,
+                Factor::MechPower
             ]
         );
     }

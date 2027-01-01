@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::debug;
 use super::engine::{Array, Function, Missing, Name};
 use super::inventory::Game;
-use super::memory::Plain;
+use super::limits::{TABLE_ROWS, TableRow};
 use crate::app::run_on_main_within;
 use crate::log;
 
@@ -136,22 +136,6 @@ pub struct Field {
     pub rows: i32,
     pub plant: Name,
 }
-
-/// An entry in the table of the plants.
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct PlantRow {
-    name: Name,
-    data: usize,
-    /// For the search in the table
-    links: [i32; 2],
-}
-
-// SAFETY: Only numbers.
-unsafe impl Plain for PlantRow {}
-
-/// Where a table of the engine has its rows: after the object itself and the type of the rows
-const TABLE_ROWS: usize = 0x30;
 
 /// Something of the game that is chosen by its name.
 #[derive(Clone, Debug, PartialEq)]
@@ -824,7 +808,7 @@ impl Actions {
         let crops = engine.pointer(state + self.offsets.crops)?;
         let table = engine.pointer(crops + self.offsets.plants)?;
         let rows = engine.memory.read::<Array>(table + TABLE_ROWS)?;
-        let rows = engine.items::<PlantRow>(rows)?.into_iter();
+        let rows = engine.items::<TableRow>(rows)?.into_iter();
         let plants = rows.filter(|row| row.data != 0).filter_map(|row| {
             let text = spaced(&engine.name_text(row.name)?);
             Some(Named {
@@ -920,7 +904,6 @@ mod tests {
         assert_eq!(offset_of!(FindHit, colors), 0xD8);
         assert_eq!(offset_of!(FindHit, is_hit), 0xFC);
         assert_eq!(size_of::<Field>(), 0x10);
-        assert_eq!(size_of::<PlantRow>(), 24);
         assert_eq!(offset_of!(GetHazard, is_active), 8);
         assert_eq!(size_of::<FertilizeCrops>(), 16);
         assert_eq!(offset_of!(FertilizeCrops, level), 9);

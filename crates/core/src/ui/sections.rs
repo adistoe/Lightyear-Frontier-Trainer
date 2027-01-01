@@ -58,13 +58,19 @@ impl Page {
     pub fn sections(self) -> &'static [Section] {
         match self {
             Self::Player => &[Section::Abilities, Section::Places],
-            Self::Mech => &[Section::Supplies, Section::Driving, Section::Tools],
+            Self::Mech => &[
+                Section::Supplies,
+                Section::Driving,
+                Section::Tools,
+                Section::MechLimits,
+            ],
             Self::Farm => &[
                 Section::Costs,
                 Section::Machines,
                 Section::Crops,
                 Section::Field,
                 Section::Animals,
+                Section::FarmLimits,
             ],
             Self::World => &[Section::Time, Section::Weather, Section::View],
             Self::Inventory => &[Section::Items],
@@ -97,11 +103,13 @@ pub enum Section {
     Supplies,
     Driving,
     Tools,
+    MechLimits,
     Costs,
     Machines,
     Crops,
     Field,
     Animals,
+    FarmLimits,
     Time,
     Weather,
     View,
@@ -111,7 +119,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 18;
 
     /// The title above the card, `None` if that of the page is enough.
     pub fn title(self) -> Option<&'static str> {
@@ -129,7 +137,18 @@ impl Section {
             Self::Time => Some("Time"),
             Self::Weather => Some("Weather and money"),
             Self::View => Some("Map and view"),
+            Self::MechLimits | Self::FarmLimits => Some("Risky without the trainer"),
             Self::Items | Self::Events | Self::Settings => None,
+        }
+    }
+
+    /// The explanation next to the title.
+    pub fn hint(self) -> Option<&'static str> {
+        match self {
+            Self::MechLimits | Self::FarmLimits => Some(
+                "These options go beyond the limits of the game and can cause problems if you load the save without the trainer.\n\nAlways start the trainer before you load the save, and keep a copy of the save.",
+            ),
+            _ => None,
         }
     }
 }

@@ -72,7 +72,7 @@ impl Layout {
     }
 }
 
-const MANY_CONTROLS: i32 = 180;
+const MANY_CONTROLS: i32 = 220;
 
 // Sizes in pixels at 100 %
 const SIDEBAR: i32 = 184;
@@ -451,7 +451,13 @@ impl<'a> Arrangement<'a> {
         let controls = &self.ui.controls;
         let mut top = y;
         if let Some(title) = controls.titles[section as usize] {
-            self.put(title, area.x + self.s(2), y, area.width, self.s(TEXT));
+            let x = area.x + self.s(2);
+            let mut width = area.width;
+            if let Some(hint) = controls.title_hints[section as usize] {
+                width = self.text_width(title, &self.ui.theme.font);
+                self.icon(hint, x + width + self.s(8), y);
+            }
+            self.put(title, x, y, width, self.s(TEXT));
             top += self.s(TEXT + 5);
         }
         let mut rows = Rows {

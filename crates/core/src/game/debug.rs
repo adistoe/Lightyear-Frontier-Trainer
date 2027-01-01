@@ -27,10 +27,14 @@ impl Component {
     }
 
     pub fn flag(self, engine: &Engine, name: Missing) -> Result<bool, Missing> {
+        let value = engine.memory.read::<u8>(self.place(engine, name)?);
+        Ok(value.ok_or(name)? != 0)
+    }
+
+    /// Where a property is.
+    pub fn place(self, engine: &Engine, name: Missing) -> Result<usize, Missing> {
         let class = engine.class_of(self.0).ok_or(name)?;
-        let place = self.0 + engine.property(class, name)?;
-        let value = engine.memory.read::<u8>(place).ok_or(name)?;
-        Ok(value != 0)
+        Ok(self.0 + engine.property(class, name)?)
     }
 
     /// Looks for every function that is called, with the size of its parameters.
@@ -52,6 +56,7 @@ impl Component {
         engine.function::<i32>(self.0, "Server_AddBuffs")?;
         engine.function::<f32>(self.0, "Server_SetTimeOfDay")?;
         engine.function::<super::actions::Field>(self.0, "Server_BuildSoilGrid")?;
+        self.flag(engine, "UnlimitedBases")?;
         Ok(())
     }
 

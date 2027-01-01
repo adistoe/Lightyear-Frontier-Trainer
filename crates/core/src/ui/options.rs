@@ -4,7 +4,6 @@ use std::cell::{Cell, RefCell};
 
 use super::Ui;
 use super::actions::Action;
-use super::dialog::Suggested;
 use super::inventory::parse_count;
 use super::sections::{Page, Section};
 use crate::app::is_in_game;
@@ -398,9 +397,6 @@ impl Ui {
     pub fn toggle_switch(&self, switch: Switch) {
         let mut options = self.options.chosen.get();
         let on = !options.is_on(switch);
-        if on && !self.accepts_risk(switch.title(), switch.risk()) {
-            return;
-        }
         options.set_on(switch, on);
         self.change_options(options);
         self.controls.switches[switch as usize].invalidate();
@@ -408,16 +404,21 @@ impl Ui {
         self.report(&tf(text, &[&t(switch.title())]));
     }
 
-    /// Asks whether the player wants something that can go wrong without the trainer.
-    fn accepts_risk(&self, title: &str, risk: Option<&str>) -> bool {
-        risk.is_none_or(|risk| {
-            let advice = t(
-                "Always start the trainer before you load the save, and keep a copy of the save.\n\nSwitch it on?",
-            );
-            let title = t(title);
-            let question = format!("{}\n\n{advice}", t(risk));
-            self.ask(title.trim_end_matches(':'), &question, Suggested::No)
-        })
+    /// The options in use that can cause problems without the trainer. For guests, they do nothing.
+    pub fn active_risks(&self) -> Vec<String> {
+        if self.options.is_guest() {
+            return Vec::new();
+        }
+        let options = self.options.chosen.get();
+        let switches = Switch::ALL
+            .into_iter()
+            .filter(|&it| it.risk().is_some() && options.is_on(it))
+            .map(|it| t(it.title()).to_owned());
+        let factors = Factor::ALL
+            .into_iter()
+            .filter(|&it| it.risk().is_some() && options.percent(it) != NORMAL)
+            .map(|it| format!("{} {}", t(it.title()), factor_text(options.percent(it))));
+        switches.chain(factors).collect()
     }
 
     /// Changes a factor by a number of steps, starting from what is in its field.
@@ -440,18 +441,6 @@ impl Ui {
         }
     }
 
-    /// Before the window closes, there is no time for a question.
-    pub fn accept_last_factor(&self) {
-        let needs_question = |factor: Factor| {
-            factor.risk().is_some()
-                && self.controls.factors[factor as usize].has_focus()
-                && self.options.chosen.get().percent(factor) == NORMAL
-        };
-        if !Factor::ALL.into_iter().any(needs_question) {
-            self.accept_focused_factor();
-        }
-    }
-
     /// Like `accept_factor` for the field with the focus. Returns false if it is another control.
     pub fn accept_focused_factor(&self) -> bool {
         let fields = self.controls.factors;
@@ -468,14 +457,6 @@ impl Ui {
         let old = self.options.chosen.get();
         let mut options = old;
         options.set_percent(factor, percent);
-        // The field loses the focus to the question, which must not count as another change.
-        self.show_factor(factor);
-        if old.percent(factor) == NORMAL
-            && options != old
-            && !self.accepts_risk(factor.title(), factor.risk())
-        {
-            return;
-        }
         if options != old {
             self.change_options(options);
             let has_factor =

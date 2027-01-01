@@ -431,6 +431,8 @@ impl Ui {
             self.draw_logo(canvas, item.rcItem);
         } else if let Some(page) = self.page_of_head(control) {
             self.draw_page_title(canvas, item.rcItem, page);
+        } else if control == self.controls.risks {
+            self.draw_risks(canvas, item.rcItem);
         } else if self.is_hint(control) {
             self.draw_hint(canvas, item.rcItem, control);
         } else {
@@ -518,7 +520,7 @@ impl Ui {
 
     fn shut_down(&self) {
         // Otherwise it would be applied when the field is destroyed.
-        self.accept_last_factor();
+        self.accept_focused_factor();
         self.restore_game();
         if let Some(rect) = self.main.normal_rect() {
             set_window_position(rect.left, rect.top);

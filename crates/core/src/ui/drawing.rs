@@ -34,6 +34,7 @@ pub const SWITCH: (i32, i32) = (32, 16);
 const PIN: &str = "\u{E718}";
 const PINNED: &str = "\u{E840}";
 const INFO: &str = "\u{E946}";
+const WARNING: &str = "\u{E7BA}";
 /// The right end of a page in the sidebar
 const PIN_WIDTH: i32 = 30;
 
@@ -248,6 +249,39 @@ impl Ui {
         for control in controls.heads.iter().chain(&controls.nav) {
             control.invalidate();
         }
+        self.show_risks();
+    }
+
+    /// Warns in the sidebar while risky options are in use, with a list of them.
+    fn show_risks(&self) {
+        let (controls, risks) = (&self.controls, self.active_risks());
+        controls.risks.set_visible(!risks.is_empty());
+        let text = t("These options can cause problems if you load the save without the trainer:");
+        let list: String = risks.iter().map(|risk| format!("\n• {risk}")).collect();
+        let advice = t("Always start the trainer first.");
+        let text = format!("{text}\n{list}\n\n{advice}");
+        controls.risks_tip.set(&text, controls.risks.client_rect());
+    }
+
+    pub fn draw_risks(&self, canvas: Canvas, rect: RECT) {
+        canvas.fill(rect, &self.theme.sidebar);
+        canvas.set_transparent();
+        canvas.cut_box(
+            rect,
+            self.s(8),
+            theme::SIDEBAR,
+            Some((theme::GOLD, self.s(1))),
+        );
+        canvas.set_text_color(theme::GOLD);
+        let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+        let mut area = shrink(rect, self.s(10), 0);
+        {
+            let _font = canvas.select(&self.theme.icons);
+            canvas.text_in(area, WARNING, format);
+        }
+        area.left += self.s(26);
+        let _font = canvas.select(&self.theme.font);
+        canvas.text_in(area, t("Risky options on"), format | DT_END_ELLIPSIS);
     }
 
     pub fn is_hint(&self, control: Window) -> bool {
@@ -258,10 +292,15 @@ impl Ui {
     pub fn draw_hint(&self, canvas: Canvas, rect: RECT, hint: Window) {
         canvas.fill(rect, self.surface(hint).1);
         canvas.set_transparent();
-        canvas.set_text_color(theme::MUTED);
+        let (icon, color) = if self.controls.groups.warnings.contains(&hint) {
+            (WARNING, theme::GOLD)
+        } else {
+            (INFO, theme::MUTED)
+        };
+        canvas.set_text_color(color);
         let _font = canvas.select(&self.theme.icons);
         let format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
-        canvas.text_in(rect, INFO, format);
+        canvas.text_in(rect, icon, format);
     }
 
     /// Gives the icons and the pins their explanations.
@@ -273,6 +312,7 @@ impl Ui {
             let text = t("Keep this page open (Shift+click)");
             tip.set(text, self.pin_rect(*button));
         }
+        self.show_risks();
     }
 
     pub fn draw_button(&self, item: &DRAWITEMSTRUCT) {

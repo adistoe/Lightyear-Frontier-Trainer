@@ -4,9 +4,7 @@ use std::fs::File;
 use std::io::BufWriter;
 
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CBN_SELCHANGE, EN_CHANGE, EN_KILLFOCUS, WM_COMMAND,
-};
+use windows_sys::Win32::UI::WindowsAndMessaging::{CBN_SELCHANGE, EN_CHANGE, EN_KILLFOCUS};
 
 use super::Ui;
 use super::actions::Action;
@@ -37,11 +35,8 @@ impl Ui {
             return;
         }
         if let Some(factor) = choice_of(id, id::FACTOR, &Factor::ALL) {
-            match event {
-                // Not at once, because Windows is still moving the focus and a question may follow.
-                EN_KILLFOCUS => self.main.post(WM_COMMAND, id.into()),
-                0 => self.accept_factor(factor),
-                _ => {}
+            if event == EN_KILLFOCUS {
+                self.accept_factor(factor);
             }
             return;
         }

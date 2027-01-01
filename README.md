@@ -123,8 +123,9 @@ The pages, and what else is good to know:
 
 ## Risky options
 
-The options under **Risky without the trainer** go beyond the limits of the game. The trainer asks before it
-switches them on. Always start the trainer before you load the save, and keep a copy of the save. Otherwise:
+The options under **Risky without the trainer** go beyond the limits of the game. Point at the
+warning sign in front of an option to read what can happen. While one of them is on, a warning in the sidebar
+lists them. Always start the trainer before you load the save, and keep a copy of the save. Otherwise:
 
 | Option | If you load the save without the trainer or switch the option off |
 |---|---|

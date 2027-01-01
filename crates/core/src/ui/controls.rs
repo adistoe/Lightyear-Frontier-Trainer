@@ -96,6 +96,8 @@ pub struct Groups {
     pub fields: BTreeSet<Window>,
     /// The icons with the explanations they show
     pub hints: Vec<(Window, Tooltip)>,
+    /// Those that warn
+    pub warnings: BTreeSet<Window>,
     /// Texts in gray
     pub muted: BTreeSet<Window>,
     /// Their texts follow the selected language
@@ -108,6 +110,9 @@ pub struct Controls {
     /// The pages in the sidebar
     pub nav: [Window; Page::COUNT],
     pub nav_tips: [Tooltip; Page::COUNT],
+    /// A warning below the pages while risky options are in use
+    pub risks: Window,
+    pub risks_tip: Tooltip,
     /// The titles of the pages
     pub heads: [Window; Page::COUNT],
     /// The titles above the cards
@@ -124,6 +129,9 @@ pub struct Controls {
     pub diagnostics: Window,
     /// By the numbers of the options
     pub switches: [Window; Switch::COUNT],
+    /// What can go wrong with the options
+    pub switch_risks: [Option<Window>; Switch::COUNT],
+    pub factor_risks: [Option<Window>; Factor::COUNT],
     pub factor_labels: [Window; Factor::COUNT],
     pub factors: [Window; Factor::COUNT],
     pub minus: [Window; Factor::COUNT],
@@ -252,6 +260,12 @@ impl Builder<'_> {
         self.translated(hint, text)
     }
 
+    fn warning(&mut self, text: &'static str) -> Window {
+        let warning = self.hint(text);
+        self.groups.warnings.insert(warning);
+        warning
+    }
+
     /// A button whose text is not translated.
     fn plain_button(&mut self, text: &str, id: u16) -> Window {
         self.owner_drawn(text, WS_TABSTOP, id)
@@ -361,6 +375,9 @@ impl Controls {
         let logo = b.text(super::TITLE, SS_OWNERDRAW);
         let nav = Page::ALL.map(|page| b.button(page.title(), id::PAGE + page as u16));
         let nav_tips = nav.map(|button| Tooltip::new(button, instance));
+        let risks = b.text("", SS_OWNERDRAW | SS_NOTIFY);
+        risks.set_visible(false);
+        let risks_tip = Tooltip::wrapped(risks, instance, theme.scale(360));
         b.parent = content;
         let heads = Page::ALL.map(|page| {
             let head = b.text("", SS_OWNERDRAW);
@@ -369,6 +386,7 @@ impl Controls {
         let (mut titles, mut title_hints) = ([None; Section::COUNT], [None; Section::COUNT]);
         let none = Window(null_mut());
         let mut switches = [none; Switch::COUNT];
+        let (mut switch_risks, mut factor_risks) = ([None; Switch::COUNT], [None; Factor::COUNT]);
         let mut factor_labels = [none; Factor::COUNT];
         let mut factors = [none; Factor::COUNT];
         let (mut minus, mut plus) = (factors, factors);
@@ -393,6 +411,7 @@ impl Controls {
                 match *choice {
                     Choice::Switch(switch) => {
                         let index = switch as usize;
+                        switch_risks[index] = switch.risk().map(|risk| b.warning(risk));
                         switches[index] = b.button(switch.title(), id::SWITCH + index as u16);
                     }
                     Choice::Action(action) => {
@@ -406,6 +425,7 @@ impl Controls {
                     }
                     Choice::Factor(factor) => {
                         let index = factor as usize;
+                        factor_risks[index] = factor.risk().map(|risk| b.warning(risk));
                         factor_labels[index] = b.label(factor.title());
                         let number = index as u16;
                         minus[index] = b.step_button("−", id::MINUS + number);
@@ -479,6 +499,8 @@ impl Controls {
             logo,
             nav,
             nav_tips,
+            risks,
+            risks_tip,
             heads,
             titles,
             title_hints,
@@ -491,6 +513,8 @@ impl Controls {
             diagnostics_label,
             diagnostics,
             switches,
+            switch_risks,
+            factor_risks,
             factor_labels,
             factors,
             minus,

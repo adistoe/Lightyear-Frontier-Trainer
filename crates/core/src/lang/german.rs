@@ -159,9 +159,14 @@ pub const TEXTS: &[(&str, &str)] = &[
         "These options go beyond the limits of the game and can cause problems if you load the save without the trainer.\n\nAlways start the trainer before you load the save, and keep a copy of the save.",
         "Diese Optionen gehen über die Grenzen des Spiels hinaus und können Probleme verursachen, wenn du den Spielstand ohne Trainer lädst.\n\nStarte den Trainer immer, bevor du den Spielstand lädst, und behalte eine Kopie des Spielstands.",
     ),
+    ("Risky options on", "Riskante Optionen an"),
     (
-        "Always start the trainer before you load the save, and keep a copy of the save.\n\nSwitch it on?",
-        "Starte den Trainer immer, bevor du den Spielstand lädst, und behalte eine Kopie des Spielstands.\n\nEinschalten?",
+        "These options can cause problems if you load the save without the trainer:",
+        "Diese Optionen können Probleme verursachen, wenn du den Spielstand ohne Trainer lädst:",
+    ),
+    (
+        "Always start the trainer first.",
+        "Starte den Trainer immer zuerst.",
     ),
     ("Buildings do not collapse", "Gebäude stürzen nicht ein"),
     (

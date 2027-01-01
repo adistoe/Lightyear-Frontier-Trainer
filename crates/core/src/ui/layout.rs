@@ -173,10 +173,21 @@ impl Rows<'_, '_> {
         on.put(label, x, y + on.s(9), end - on.s(8) - x, on.s(TEXT));
     }
 
-    fn switch(&mut self, switch: Window) {
+    fn switch(&mut self, switch: Window, risk: Option<Window>) {
         let y = self.next();
         let (on, area) = (self.on, self.area);
-        on.put(switch, area.x, y + on.s(4), area.width, on.s(ROW - 8));
+        let indent = self.risk(risk, y);
+        let width = area.width - indent;
+        on.put(switch, area.x + indent, y + on.s(4), width, on.s(ROW - 8));
+    }
+
+    /// The warning in front of a name. Returns the width it takes.
+    fn risk(&self, risk: Option<Window>, y: i32) -> i32 {
+        let on = self.on;
+        risk.map_or(0, |risk| {
+            on.icon(risk, self.area.x, y + on.s(9));
+            on.s(TEXT + 8)
+        })
     }
 
     fn combo(&mut self, label: Window, combo: Combo) {
@@ -245,7 +256,10 @@ impl Rows<'_, '_> {
     fn choice(&mut self, choice: Choice) {
         let (on, controls) = (self.on, &self.on.ui.controls);
         match choice {
-            Choice::Switch(switch) => self.switch(controls.switches[switch as usize]),
+            Choice::Switch(switch) => {
+                let index = switch as usize;
+                self.switch(controls.switches[index], controls.switch_risks[index]);
+            }
             Choice::Action(action) => {
                 let index = action as usize;
                 let (label, button) = (controls.action_labels[index], controls.actions[index]);
@@ -259,7 +273,16 @@ impl Rows<'_, '_> {
                 let y = self.next();
                 let (width, step, gap) = (self.control(), on.s(BUTTON), on.s(4));
                 let (x, top) = (self.area.right() - width, y + on.s(5));
-                self.name(controls.factor_labels[index], y, x);
+                let indent = self.risk(controls.factor_risks[index], y);
+                let left = self.area.x + indent;
+                let name = x - on.s(8) - left;
+                on.put(
+                    controls.factor_labels[index],
+                    left,
+                    y + on.s(9),
+                    name,
+                    on.s(TEXT),
+                );
                 on.button(controls.minus[index], x, top, step);
                 let field = width - 2 * (step + gap);
                 on.field(controls.factors[index], x + step + gap, top, field);
@@ -569,6 +592,8 @@ impl Ui {
             let y = self.s(66) + index * self.s(36);
             button.move_to(margin, y, width, self.s(33));
         }
+        let y = self.s(66 + 12) + Page::COUNT as i32 * self.s(36);
+        controls.risks.move_to(margin, y, width, self.s(33));
     }
 
     fn arrange_bar(&self) {

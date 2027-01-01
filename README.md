@@ -94,7 +94,8 @@ The pages, and what else is good to know:
     their list also contains internal ones of the game.
 - When you play together, only the host can use the god modes and the risky options, protect the tools, make the
   spike saw stronger and change the farm and the world, except for hiding the displays. For guests they are greyed
-  out; everything else also works as a guest. The longer range of the vacuum then does not apply to creatures.
+  out, and a hint in the sidebar tells why; everything else also works as a guest. The longer
+  range of the vacuum then does not apply to creatures.
 - Speeds, yields and the carrying capacity are factors: × 1 is the value of the game. Change them with − and +, the
   arrow keys, or type a number and press Enter.
 - The options are saved and apply as long as the trainer runs. The game gets its own values back when you

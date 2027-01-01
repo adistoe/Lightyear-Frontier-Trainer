@@ -154,6 +154,12 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Speed of machines:", "Tempo der Maschinen:"),
     ("Damage of the spike saw:", "Schaden der Stachelsäge:"),
     ("Range of the vacuum:", "Reichweite des Saugers:"),
+    ("You are not the host", "Du bist nicht der Host"),
+    ("Limited options", "Weniger Optionen"),
+    (
+        "The greyed out options only work for the host of the game. Your settings are kept and apply again when you are the host.",
+        "Die ausgegrauten Optionen funktionieren nur für den Host des Spiels. Deine Einstellungen bleiben erhalten und gelten wieder, wenn du der Host bist.",
+    ),
     ("Risky options on", "Riskante Optionen an"),
     (
         "These options can cause problems if you load the save without the trainer:",

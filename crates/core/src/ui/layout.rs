@@ -592,8 +592,16 @@ impl Ui {
             let y = self.s(66) + index * self.s(36);
             button.move_to(margin, y, width, self.s(33));
         }
+        self.arrange_notice();
+    }
+
+    /// The hint for guests has two lines.
+    pub fn arrange_notice(&self) {
         let y = self.s(66 + 12) + Page::COUNT as i32 * self.s(36);
-        controls.risks.move_to(margin, y, width, self.s(33));
+        let height = if self.options.is_guest() { 52 } else { 33 };
+        self.controls
+            .notice
+            .move_to(self.s(8), y, self.s(SIDEBAR - 16), self.s(height));
     }
 
     fn arrange_bar(&self) {

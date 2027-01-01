@@ -110,9 +110,9 @@ pub struct Controls {
     /// The pages in the sidebar
     pub nav: [Window; Page::COUNT],
     pub nav_tips: [Tooltip; Page::COUNT],
-    /// A warning below the pages while risky options are in use
-    pub risks: Window,
-    pub risks_tip: Tooltip,
+    /// Below the pages: a hint for guests, or a warning while risky options are in use
+    pub notice: Window,
+    pub notice_tip: Tooltip,
     /// The titles of the pages
     pub heads: [Window; Page::COUNT],
     /// The titles above the cards
@@ -375,9 +375,9 @@ impl Controls {
         let logo = b.text(super::TITLE, SS_OWNERDRAW);
         let nav = Page::ALL.map(|page| b.button(page.title(), id::PAGE + page as u16));
         let nav_tips = nav.map(|button| Tooltip::new(button, instance));
-        let risks = b.text("", SS_OWNERDRAW | SS_NOTIFY);
-        risks.set_visible(false);
-        let risks_tip = Tooltip::wrapped(risks, instance, theme.scale(360));
+        let notice = b.text("", SS_OWNERDRAW | SS_NOTIFY);
+        notice.set_visible(false);
+        let notice_tip = Tooltip::wrapped(notice, instance, theme.scale(360));
         b.parent = content;
         let heads = Page::ALL.map(|page| {
             let head = b.text("", SS_OWNERDRAW);
@@ -497,8 +497,8 @@ impl Controls {
             logo,
             nav,
             nav_tips,
-            risks,
-            risks_tip,
+            notice,
+            notice_tip,
             heads,
             titles,
             title_hints,

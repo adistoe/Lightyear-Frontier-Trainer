@@ -67,7 +67,7 @@ const PANEL_CLASS: PCWSTR = w!("LFTrainerPanel");
 pub const DIALOG_CLASS: PCWSTR = w!("LFTrainerDialog");
 
 /// The smallest size of the window at 100 %
-const LEAST: (i32, i32) = (700, 400);
+const LEAST: (i32, i32) = (700, 465);
 
 /// The main window, for other threads
 static MAIN: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(null_mut());
@@ -431,8 +431,8 @@ impl Ui {
             self.draw_logo(canvas, item.rcItem);
         } else if let Some(page) = self.page_of_head(control) {
             self.draw_page_title(canvas, item.rcItem, page);
-        } else if control == self.controls.risks {
-            self.draw_risks(canvas, item.rcItem);
+        } else if control == self.controls.notice {
+            self.draw_notice(canvas, item.rcItem);
         } else if self.is_hint(control) {
             self.draw_hint(canvas, item.rcItem, control);
         } else {

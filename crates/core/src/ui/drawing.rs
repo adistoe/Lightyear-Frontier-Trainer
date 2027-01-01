@@ -249,40 +249,80 @@ impl Ui {
         for control in controls.heads.iter().chain(&controls.nav) {
             control.invalidate();
         }
-        self.show_risks();
+        self.show_notice();
     }
 
-    /// Warns in the sidebar while risky options are in use, with a list of them.
-    fn show_risks(&self) {
+    /// Tells guests in the sidebar that some options are locked. Warns the host while risky options
+    /// are in use, with a list of them.
+    fn show_notice(&self) {
         let (controls, risks) = (&self.controls, self.active_risks());
-        controls.risks.set_visible(!risks.is_empty());
-        let text = t("These options can cause problems if you load the save without the trainer:");
-        let list: String = risks.iter().map(|risk| format!("\n• {risk}")).collect();
-        let advice =
-            t("Always start the trainer before you load the save, and keep a copy of the save.");
-        let text = format!("{text}\n{list}\n\n{advice}");
-        controls.risks_tip.set(&text, controls.risks.client_rect());
+        let is_guest = self.options.is_guest();
+        let text = if is_guest {
+            t("The greyed out options only work for the host of the game. Your settings are kept and apply again when you are the host.").to_owned()
+        } else {
+            let text =
+                t("These options can cause problems if you load the save without the trainer:");
+            let list: String = risks.iter().map(|risk| format!("\n• {risk}")).collect();
+            let advice = t(
+                "Always start the trainer before you load the save, and keep a copy of the save.",
+            );
+            format!("{text}\n{list}\n\n{advice}")
+        };
+        self.arrange_notice();
+        controls.notice.set_visible(is_guest || !risks.is_empty());
+        controls.notice.invalidate();
+        controls
+            .notice_tip
+            .set(&text, controls.notice.client_rect());
     }
 
-    pub fn draw_risks(&self, canvas: Canvas, rect: RECT) {
+    pub fn draw_notice(&self, canvas: Canvas, rect: RECT) {
+        let is_guest = self.options.is_guest();
+        let (icon, color, title) = if is_guest {
+            (INFO, theme::TEXT, "You are not the host")
+        } else {
+            (WARNING, theme::GOLD, "Risky options on")
+        };
+        let edge = if is_guest { theme::CALM_EDGE } else { color };
         canvas.fill(rect, &self.theme.sidebar);
         canvas.set_transparent();
-        canvas.cut_box(
-            rect,
-            self.s(8),
-            theme::SIDEBAR,
-            Some((theme::GOLD, self.s(1))),
-        );
-        canvas.set_text_color(theme::GOLD);
+        canvas.cut_box(rect, self.s(8), theme::SIDEBAR, Some((edge, self.s(1))));
+        canvas.set_text_color(color);
         let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
         let mut area = shrink(rect, self.s(10), 0);
         {
             let _font = canvas.select(&self.theme.icons);
-            canvas.text_in(area, WARNING, format);
+            canvas.text_in(area, icon, format);
         }
         area.left += self.s(26);
         let _font = canvas.select(&self.theme.font);
-        canvas.text_in(area, t("Risky options on"), format | DT_END_ELLIPSIS);
+        let format = format | DT_END_ELLIPSIS;
+        if is_guest {
+            let middle = i32::midpoint(area.top, area.bottom);
+            let (top, bottom) = (area.top + self.s(7), area.bottom - self.s(7));
+            canvas.text_in(
+                RECT {
+                    top,
+                    bottom: middle,
+                    ..area
+                },
+                t(title),
+                format,
+            );
+            canvas.set_text_color(theme::MUTED);
+            let text = t("Limited options");
+            canvas.text_in(
+                RECT {
+                    top: middle,
+                    bottom,
+                    ..area
+                },
+                text,
+                format,
+            );
+        } else {
+            canvas.text_in(area, t(title), format);
+        }
     }
 
     pub fn is_hint(&self, control: Window) -> bool {
@@ -313,7 +353,7 @@ impl Ui {
             let text = t("Keep this page open (Shift+click)");
             tip.set(text, self.pin_rect(*button));
         }
-        self.show_risks();
+        self.show_notice();
     }
 
     pub fn draw_button(&self, item: &DRAWITEMSTRUCT) {

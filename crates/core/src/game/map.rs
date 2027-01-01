@@ -8,11 +8,13 @@ use std::time::Duration;
 
 use super::actions::spaced;
 use super::engine::{Array, Missing, Name};
+use super::farm_centers::{FarmCenter, FarmCenters};
 use super::inventory::Game;
 use super::memory::Plain;
 use crate::app::run_on_main_within;
 use crate::log;
 
+const TIMEOUT: Duration = Duration::from_millis(300);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The start of the name of a waypoint. The number of the player follows.
 const WAYPOINT: &str = "CustomPlayerMarker";
@@ -25,7 +27,7 @@ const MENU_PAGES: &str = "UINavPC.ActiveWidget.Switcher";
 /// The part of the map that gets the mouse. `MapMouseClickZone` is hidden and never does.
 const MAP_AREA: &str = "Border_1";
 
-/// Something that the player has set on the map.
+/// Something on the map that the player can teleport to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     pub kind: MarkKind,
@@ -34,6 +36,8 @@ pub struct Mark {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MarkKind {
+    /// With its name, which is empty if it is unknown
+    FarmCenter(String),
     /// Of the player at this computer
     Waypoint,
     /// Of someone who plays along. The name is empty if it is unknown.
@@ -77,6 +81,7 @@ pub struct Map {
     root: usize,
     /// The list of stamps, in the object with the marks
     stamps: usize,
+    farm_centers: FarmCenters,
 }
 
 impl Map {
@@ -100,7 +105,25 @@ impl Map {
             game,
             root: engine.find_instance("GameEngine")?,
             stamps: engine.property(markers, "Stamps")? + engine.property(list, "Items")?,
+            farm_centers: FarmCenters::find(engine)?,
         })
+    }
+
+    /// The farm centers, `None` if the game does not answer.
+    pub fn farm_centers(&self) -> Option<Vec<Mark>> {
+        // SAFETY: Runs on the main thread, and the controller was just looked up.
+        let centers = run_on_main_within(TIMEOUT, || unsafe {
+            let controller = self.game.controller()?;
+            Some(self.farm_centers.all(self.game.engine(), controller))
+        })?;
+        let marks = centers
+            .unwrap_or_default()
+            .into_iter()
+            .map(|FarmCenter { name, point }| Mark {
+                kind: MarkKind::FarmCenter(name),
+                point,
+            });
+        Some(marks.collect())
     }
 
     /// The waypoints of all players, the own one first, and all stamps. Only reads, so it works on every thread.

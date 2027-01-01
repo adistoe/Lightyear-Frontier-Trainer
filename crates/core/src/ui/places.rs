@@ -31,6 +31,8 @@ pub struct Journey {
 
 fn mark_text(mark: &Mark) -> String {
     let name = match &mark.kind {
+        MarkKind::FarmCenter(name) if name.is_empty() => return t("Farm center").to_owned(),
+        MarkKind::FarmCenter(name) => return tf("Farm center: {0}", &[name]),
         MarkKind::Waypoint => t("Waypoint"),
         MarkKind::OtherWaypoint { slot, player } if player.is_empty() => {
             &tf("Waypoint of player {0}", &[&(slot + 1)])
@@ -165,7 +167,11 @@ impl Ui {
         if list.is_open() {
             return;
         }
-        let marks = map.marks();
+        // While the game is busy, the list stays as it is.
+        let Some(mut marks) = map.farm_centers() else {
+            return;
+        };
+        marks.extend(map.marks());
         if *self.actions.marks.borrow() == marks {
             return;
         }
@@ -248,7 +254,11 @@ impl Ui {
         if let Some((_, place)) = self.selected_place() {
             self.start_journey(Some(place.name), Target::Spot(place.spot));
         } else if let Some(mark) = self.selected_mark() {
-            self.start_journey(Some(mark_text(&mark)), Target::Point(mark.point));
+            let target = match mark.kind {
+                MarkKind::FarmCenter(_) => Target::FarmCenter(mark.point),
+                _ => Target::Point(mark.point),
+            };
+            self.start_journey(Some(mark_text(&mark)), target);
         }
     }
 
@@ -395,6 +405,9 @@ mod tests {
         };
         let marks = [mark(MarkKind::Waypoint, 1.0), other(1, 2.0), other(2, 3.0)];
         assert_eq!(find_mark(&marks, &other(2, 9.0)), Some(2));
+        let center = |x| mark(MarkKind::FarmCenter(String::new()), x);
+        let marks = [center(1.0), center(2.0)];
+        assert_eq!(find_mark(&marks, &center(2.0)), Some(1));
     }
 
     #[test]

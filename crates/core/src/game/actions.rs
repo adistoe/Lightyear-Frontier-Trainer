@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::debug;
 use super::engine::{Array, Function, Missing, Name};
+use super::farm_centers::FarmCenters;
 use super::inventory::Game;
 use super::limits::{TABLE_ROWS, TableRow};
 use crate::app::run_on_main_within;
@@ -176,6 +177,8 @@ pub enum Target {
     Spot(Spot),
     /// On the ground, at a point of the map
     Point([f32; 2]),
+    /// Next to the farm center at this point
+    FarmCenter([f32; 2]),
 }
 
 /// Whether the height of the target is known.
@@ -393,6 +396,7 @@ pub struct Actions {
     statics: usize,
     library: usize,
     system: usize,
+    farm_centers: FarmCenters,
     offsets: Offsets,
     functions: Functions,
 }
@@ -431,6 +435,7 @@ impl Actions {
             statics,
             library,
             system,
+            farm_centers: FarmCenters::find(engine)?,
             offsets: Offsets {
                 player: property(controller, "FarmerCharacter")?,
                 mech: property(controller, "MechCharacter")?,
@@ -600,6 +605,11 @@ impl Actions {
                         in_mech: false,
                     };
                     (spot, Ground::Wanted)
+                }
+                Target::FarmCenter(point) => {
+                    let engine = self.game.engine();
+                    let spot = self.farm_centers.arrival(engine, controller, point);
+                    (spot.ok_or(Obstacle::Unknown)?, Ground::Known)
                 }
             };
             let functions = &self.functions;

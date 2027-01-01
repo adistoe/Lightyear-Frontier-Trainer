@@ -367,6 +367,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Teleportieren per Mittelklick auf die Karte",
     ),
     ("Map: {0}", "Karte: {0}"),
+    ("Farm center", "Farmzentrum"),
+    ("Farm center: {0}", "Farmzentrum: {0}"),
     ("Waypoint", "Wegpunkt"),
     ("Waypoint of {0}", "Wegpunkt von {0}"),
     ("Waypoint of player {0}", "Wegpunkt von Spieler {0}"),

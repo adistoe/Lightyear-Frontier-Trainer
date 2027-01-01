@@ -6,6 +6,7 @@ mod debug;
 pub mod deliveries;
 pub mod diagnostics;
 pub mod engine;
+pub mod farm_centers;
 mod hooks;
 pub mod inventory;
 mod limits;

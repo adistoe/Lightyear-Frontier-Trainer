@@ -255,13 +255,14 @@ impl Factor {
     }
 
     /// Whether it does nothing for a guest. The game of each player moves their own character and
-    /// mech.
+    /// mech, and finds what their vacuum reaches.
     pub fn is_host_only(self) -> bool {
         match self {
             Self::DaySpeed | Self::GameSpeed | Self::CropYield | Self::ResourceYield => true,
-            Self::MachineSpeed | Self::ToolDamage | Self::VacuumRange => true,
+            Self::MachineSpeed | Self::ToolDamage => true,
             Self::StorageCapacity | Self::MechPower => true,
             Self::PlayerSpeed | Self::MechSpeed | Self::FlightSpeed | Self::Capacity => false,
+            Self::VacuumRange => false,
         }
     }
 
@@ -1171,9 +1172,7 @@ impl Mods {
             let mode = self.static_object(self.functions.game_mode, controller);
             if let Some(mech) = engine.pointer(controller + self.offsets.mech) {
                 self.apply_to_mech(mech, options, applied);
-                if mode.is_some() {
-                    self.apply_to_tools(mech, options, applied);
-                }
+                self.apply_to_tools(mech, mode.is_some(), options, applied);
             }
             let is_on = |switch| mode.is_some() && options.is_on(switch);
             seeds::set_free(is_on(Switch::FreeSeeds));
@@ -1612,14 +1611,20 @@ impl Mods {
     /// # Safety
     ///
     /// Only on the main thread, with the existing mech.
-    unsafe fn apply_to_tools(&self, mech: usize, options: &Options, applied: &mut Applied) {
+    unsafe fn apply_to_tools(
+        &self,
+        mech: usize,
+        is_host: bool,
+        options: &Options,
+        applied: &mut Applied,
+    ) {
         let (engine, offsets) = (self.game.engine(), &self.offsets);
         let modules = self.read::<Array>(mech + offsets.modules);
         let modules = modules.and_then(|modules| engine.items::<usize>(modules));
         for module in modules.unwrap_or_default() {
             let (slots, places, factor) = if module == 0 {
                 continue;
-            } else if engine.is_like(module, self.saw) {
+            } else if is_host && engine.is_like(module, self.saw) {
                 (&mut applied.saws, offsets.saw_damage, Factor::ToolDamage)
             } else if engine.is_like(module, self.vacuum) {
                 let slots = &mut applied.vacuums;
@@ -1995,7 +2000,6 @@ mod tests {
                 Factor::ResourceYield,
                 Factor::MachineSpeed,
                 Factor::ToolDamage,
-                Factor::VacuumRange,
                 Factor::StorageCapacity,
                 Factor::MechPower
             ]
